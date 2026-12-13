@@ -68,7 +68,9 @@ public class AuthService {
         String email = normalize(request.email());
         rateLimiter.ensureLoginAllowed(email, clientIp);
 
-        Optional<User> user = users.findByEmailForUpdate(email);
+        Optional<User> user = users.findByEmail(email)
+                .flatMap(candidate -> users.findByIdForUpdate(candidate.getId()))
+                .filter(found -> found.getEmail().equals(email));
         String passwordHash = user.map(User::getPasswordHash).orElse(timingSafeDummyHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
 
