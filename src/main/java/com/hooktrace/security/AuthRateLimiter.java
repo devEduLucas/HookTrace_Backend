@@ -106,14 +106,6 @@ public class AuthRateLimiter {
         increment("login-ip", safeIp(ipAddress), ipMaxFailures, ipWindow, ipBlock);
     }
 
-    public void clearLoginFailures(String normalizedEmail, String ipAddress) {
-        jdbcTemplate.update(
-                "DELETE FROM auth_rate_limits WHERE bucket_hash IN (?, ?)",
-                bucketHash("login-account", normalizedEmail),
-                bucketHash("login-ip", safeIp(ipAddress))
-        );
-    }
-
     public void clearLoginAccountFailures(String normalizedEmail) {
         jdbcTemplate.update(
                 "DELETE FROM auth_rate_limits WHERE bucket_hash = ?",
