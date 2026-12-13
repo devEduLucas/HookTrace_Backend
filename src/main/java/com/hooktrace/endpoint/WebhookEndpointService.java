@@ -19,7 +19,7 @@ public class WebhookEndpointService {
     private final String ingestBaseUrl;
 
     public WebhookEndpointService(WebhookEndpointRepository endpoints, UserRepository users,
-            @Value("${app.ingest.base-url:http://localhost:8080/api/v1/ingest}") String ingestBaseUrl) {
+            @Value("${app.ingest.base-url}") String ingestBaseUrl) {
         this.endpoints = endpoints;
         this.users = users;
         this.ingestBaseUrl = ingestBaseUrl.replaceAll("/+$", "");
