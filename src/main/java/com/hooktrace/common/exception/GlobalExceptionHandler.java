@@ -6,25 +6,30 @@ import com.hooktrace.common.api.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/**
- * Converts controller exceptions into a consistent API error response.
- */
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiErrorResponse> handleValidation(
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException exception,
-            HttpServletRequest request
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request
     ) {
         String message = exception.getBindingResult()
                 .getFieldErrors()
@@ -40,19 +45,45 @@ public class GlobalExceptionHandler {
             message = "Os dados enviados são inválidos.";
         }
 
-        return buildResponse(HttpStatus.BAD_REQUEST, message, request);
+        return handleExceptionInternal(exception, message, headers, status, request);
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiErrorResponse> handleUnreadableBody(
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException exception,
-            HttpServletRequest request
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request
     ) {
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
+        return handleExceptionInternal(exception,
                 "O corpo da requisição está ausente ou possui um formato inválido.",
-                request
-        );
+                headers, status, request);
+    }
+
+    /**
+     * Preserves Spring MVC status codes such as 404, 405 and 415 while returning
+     * the API's standard error structure.
+     */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception exception,
+            Object body,
+            HttpHeaders headers,
+            HttpStatusCode statusCode,
+            WebRequest request
+    ) {
+        String message = "Não foi possível processar a requisição.";
+        if (body instanceof String text) {
+            message = text;
+        } else if (exception instanceof ResponseStatusException error && error.getReason() != null) {
+            message = error.getReason();
+        }
+
+        HttpStatus status = HttpStatus.valueOf(statusCode.value());
+        String path = ((ServletWebRequest) request).getRequest().getRequestURI();
+        return ResponseEntity.status(status)
+                .headers(headers)
+                .body(ApiErrorResponse.of(status, message, path));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

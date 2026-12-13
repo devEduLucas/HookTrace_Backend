@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** a fundação do back-end inclui configuração de conexão MySQL por variáveis de ambiente, migrations Flyway para o schema inicial, tratamento global de erros, ambiente local com Docker Compose e pipeline de CI. Cadastro, autenticação, gerenciamento de endpoints, ingestão e Replay ainda estão em desenvolvimento e não devem ser considerados implementados.
+> **Status atual:** a fundação do back-end inclui conexão MySQL por variáveis de ambiente, migrations Flyway, tratamento global de erros, Docker Compose e CI. O fluxo de cadastro, login e autenticação JWT está implementado nesta versão e possui testes automatizados; o resultado do pipeline desta branch deve ser conferido no PR. Gerenciamento de endpoints, ingestão de Webhooks e Replay ainda não estão implementados.
 
 ---
 
@@ -63,10 +63,18 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 
 ### 3.1. Autenticação e usuários
 
-- Cadastro e autenticação de usuários.
-- Senhas armazenadas com hash seguro.
-- Autenticação baseada em JWT.
-- Autorização dos recursos pertencentes a cada usuário.
+- Cadastro por `POST /api/v1/auth/register`.
+- Login por `POST /api/v1/auth/login`.
+- Consulta do usuário autenticado por `GET /api/v1/auth/me`.
+- E-mails normalizados para minúsculas e espaços externos removidos.
+- E-mail único, com resposta HTTP 409 quando já cadastrado.
+- Senhas armazenadas com BCrypt; mínimo de 8 caracteres e limite de 72 bytes UTF-8.
+- JWT assinado com HS256, emitido pelo Spring Security/Nimbus.
+- Token com expiração configurável por `JWT_EXPIRATION` (padrão `PT1H`).
+- Rotas protegidas por padrão; cadastro, login, health check e ingestão pública são exceções.
+- A resposta de usuário não expõe o hash da senha.
+
+O fluxo atual não inclui refresh token, limitação de tentativas de login ou política CORS dedicada; esses pontos permanecem como evolução.
 
 ### 3.2. Endpoints de captura
 
@@ -138,6 +146,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 | Spring Boot 4.2.0 | Base da aplicação |
 | Spring WebMVC | Construção de APIs HTTP/REST |
 | Spring Security | Autenticação e autorização |
+| Spring Security OAuth2 Resource Server / Nimbus JOSE | Validação e emissão de JWT |
 | Spring Data JPA | Persistência e acesso a dados |
 | Hibernate | ORM utilizado pelo JPA |
 | MySQL Connector/J | Driver JDBC do MySQL |
@@ -156,6 +165,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 - `spring-boot-starter-data-jpa`
 - `spring-boot-starter-flyway`
 - `spring-boot-starter-security`
+- `spring-boot-starter-security-oauth2-resource-server`
 - `spring-boot-starter-validation`
 - `spring-boot-starter-webmvc`
 - `flyway-mysql`
@@ -168,9 +178,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 
 | Dependência / tecnologia | Finalidade | Situação |
 |---|---|---|
-| JJWT ou alternativa compatível | Geração e validação de JWT | Planejada |
 | Springdoc OpenAPI | Documentação Swagger/OpenAPI | Planejada |
-| Spring Security Test | Testes de segurança | A avaliar conforme os testes |
 | Testcontainers | Testes de integração com MySQL real em container | Futura |
 | Redis | Cache, controle temporário ou coordenação | Futura |
 | RabbitMQ | Processamento assíncrono | Futura |
@@ -412,10 +420,11 @@ Uma validação superficial por string ou no front-end não é proteção sufici
 
 ### Autenticação e segredos
 
-- Nunca armazenar senhas em texto puro.
+- Senhas são armazenadas com BCrypt, nunca em texto puro.
+- A variável `JWT_SECRET` é obrigatória, possui mínimo de 32 bytes e não tem valor padrão.
+- O JWT usa HS256 e possui expiração configurável.
 - Nunca versionar senhas, tokens, chaves JWT ou credenciais de banco.
 - Usar variáveis de ambiente ou mecanismo de segredos em produção.
-- Definir expiração e validação dos tokens de autenticação.
 - Manter respostas de erro sem stack traces ou informações internas em produção.
 
 ---
@@ -426,7 +435,7 @@ Uma validação superficial por string ou no front-end não é proteção sufici
 
 - JDK 21.
 - Git.
-- MySQL 8 quando a camada de persistência for configurada.
+- MySQL 8.4 para executar a aplicação e as migrations.
 - IntelliJ IDEA ou outra IDE com suporte a Maven.
 
 O Maven Wrapper já está incluído; não é necessário instalar Maven globalmente para executar os comandos do projeto.
@@ -478,11 +487,29 @@ No Linux/macOS, use `cp .env.example .env` antes de executar os comandos do Dock
 
 Os valores padrão de desenvolvimento do `application.yaml` correspondem aos valores do `.env.example`. Caso altere usuário, senha, porta ou URL, configure também `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` nas variáveis de ambiente da execução do IntelliJ IDEA. O arquivo `.env` é lido pelo Docker Compose; o Spring Boot não o carrega automaticamente.
 
+### Configurar o segredo JWT localmente
+
+A aplicação exige `JWT_SECRET` com pelo menos 32 bytes. Gere um segredo forte e configure-o no ambiente da execução do IntelliJ IDEA ou no terminal.
+
+PowerShell:
+
+```powershell
+$env:JWT_SECRET = "seu-segredo-local-com-pelo-menos-32-bytes"
+```
+
+Git Bash:
+
+```bash
+export JWT_SECRET="$(openssl rand -base64 48)"
+```
+
+`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT1H`. O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Spring Boot iniciado pela IDE.
+
 ### Estado da persistência
 
 A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
 
-A migration `V1__create_core_tables.sql` cria as tabelas `users`, `webhook_endpoints`, `webhook_events` e `replay_attempts`. As entidades JPA e os casos de uso correspondentes ainda serão implementados nas próximas etapas.
+A migration `V1__create_core_tables.sql` cria as tabelas `users`, `webhook_endpoints`, `webhook_events` e `replay_attempts`. A entidade JPA `User` e o fluxo de autenticação já estão implementados. As entidades e os casos de uso de endpoints, eventos e Replay ainda serão desenvolvidos.
 
 ---
 
@@ -502,11 +529,19 @@ HookTrace_Backend/
 │   │   │   │   └── exception/
 │   │   │   │       ├── GlobalExceptionHandler.java
 │   │   │   │       └── ResourceNotFoundException.java
+│   │   │   ├── security/SecurityConfig.java
+│   │   │   ├── user/
+│   │   │   │   ├── AuthController.java
+│   │   │   │   ├── AuthDtos.java
+│   │   │   │   ├── AuthService.java
+│   │   │   │   ├── User.java
+│   │   │   │   └── UserRepository.java
 │   │   │   └── HooktraceBackendApplication.java
 │   │   └── resources/
 │   │       ├── db/migration/V1__create_core_tables.sql
 │   │       └── application.yaml
 │   └── test/java/com/hooktrace/
+│       ├── AuthFlowTests.java
 │       ├── HooktraceBackendApplicationTests.java
 │       └── FlywayMigrationTests.java
 ├── .env.example
@@ -534,11 +569,11 @@ Os módulos de negócio (`user`, `endpoint`, `webhook`, `replay` e `dashboard`) 
 
 ### Etapa 2 — Usuários e segurança
 
-- [ ] Implementar cadastro e login.
-- [ ] Implementar hash de senha.
-- [ ] Implementar JWT.
-- [ ] Configurar autorização.
-- [ ] Testar isolamento entre usuários.
+- [x] Implementar cadastro e login.
+- [x] Implementar hash de senha com BCrypt.
+- [x] Implementar emissão e validação de JWT.
+- [x] Proteger as rotas autenticadas.
+- [ ] Testar isolamento entre usuários nos recursos de negócio quando endpoints e eventos forem implementados.
 
 ### Etapa 3 — Endpoints
 
@@ -602,7 +637,7 @@ Este README é a referência inicial de contexto e escopo para qualquer IA ou co
 - Não fazer refatorações amplas ou mudanças extras sem justificativa.
 - Preservar MySQL 8 como banco de dados planejado.
 - Não trocar a versão do Java ou do Spring Boot sem necessidade técnica e autorização.
-- Não adicionar Redis, RabbitMQ, WebSockets, JWT ou bibliotecas adicionais sem avaliar o estágio do projeto e justificar a inclusão.
+- Não adicionar Redis, RabbitMQ, WebSockets ou bibliotecas adicionais sem avaliar o estágio do projeto e justificar a inclusão.
 - Não armazenar segredos no código ou em arquivos versionados.
 - Manter regras de autorização e isolamento de dados no back-end.
 - Proteger rigorosamente a funcionalidade de Replay contra SSRF.

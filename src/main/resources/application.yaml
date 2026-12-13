@@ -22,6 +22,11 @@ spring:
     locations: classpath:db/migration
     validate-on-migrate: true
 
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration: ${JWT_EXPIRATION:PT1H}
+
 server:
   error:
     include-message: never
