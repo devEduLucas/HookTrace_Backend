@@ -32,7 +32,7 @@ class EndpointManagementTests {
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.captureUrl").isString())
                 .andReturn().getResponse().getContentAsString();
-        long id = JsonPath.read(body, "$.id");
+        long id = ((Number) JsonPath.read(body, "$.id")).longValue();
 
         mockMvc.perform(get("/api/v1/endpoints").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id))
