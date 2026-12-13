@@ -28,6 +28,8 @@ app:
     expiration: ${JWT_EXPIRATION:PT1H}
   auth:
     refresh-token-expiration: ${REFRESH_TOKEN_EXPIRATION:PT720H}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
   security:
     login:
       account:
