@@ -1,24 +1,21 @@
 package com.hooktrace.user;
 
-import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.security.AuthRateLimiter;
+import com.hooktrace.security.JwtTokenService;
+import com.hooktrace.security.RefreshTokenService;
 import com.hooktrace.user.AuthDtos.LoginRequest;
+import com.hooktrace.user.AuthDtos.RefreshRequest;
 import com.hooktrace.user.AuthDtos.RegisterRequest;
 import com.hooktrace.user.AuthDtos.TokenResponse;
 import com.hooktrace.user.AuthDtos.UserResponse;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -27,27 +24,24 @@ public class AuthService {
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
-    private final JwtEncoder jwtEncoder;
     private final AuthRateLimiter rateLimiter;
+    private final JwtTokenService jwtTokenService;
+    private final RefreshTokenService refreshTokenService;
     private final String timingSafeDummyHash;
-    private final long expirationSeconds;
 
     public AuthService(
             UserRepository users,
             PasswordEncoder passwordEncoder,
-            JwtEncoder jwtEncoder,
             AuthRateLimiter rateLimiter,
-            org.springframework.beans.factory.annotation.Value("${app.jwt.expiration}") java.time.Duration expiration
+            JwtTokenService jwtTokenService,
+            RefreshTokenService refreshTokenService
     ) {
-        if (expiration.isZero() || expiration.isNegative()) {
-            throw new IllegalArgumentException("JWT_EXPIRATION deve ser maior que zero.");
-        }
         this.users = users;
         this.passwordEncoder = passwordEncoder;
-        this.jwtEncoder = jwtEncoder;
         this.rateLimiter = rateLimiter;
+        this.jwtTokenService = jwtTokenService;
+        this.refreshTokenService = refreshTokenService;
         this.timingSafeDummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
-        this.expirationSeconds = expiration.toSeconds();
     }
 
     public UserResponse register(RegisterRequest request) {
@@ -78,19 +72,33 @@ public class AuthService {
         }
 
         rateLimiter.clearLoginAccountFailures(email);
-        Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .subject(user.get().getId().toString())
-                .issuedAt(now)
-                .expiresAt(now.plusSeconds(expirationSeconds))
-                .build();
+        return issueTokenPair(user.get().getId(), refreshTokenService.issue(user.get()));
+    }
 
-        String token = jwtEncoder.encode(JwtEncoderParameters.from(
-                JwsHeader.with(MacAlgorithm.HS256).build(),
-                claims
-        )).getTokenValue();
+    public TokenResponse refresh(RefreshRequest request) {
+        RefreshTokenService.RotationResult rotation = refreshTokenService.rotate(request.refreshToken());
+        if (!rotation.valid()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token inválido ou expirado.");
+        }
+        return issueTokenPair(rotation.userId(), rotation.refreshToken());
+    }
 
-        return new TokenResponse(token, "Bearer", expirationSeconds);
+    public void logout(Long userId, String refreshToken) {
+        refreshTokenService.revokeFamilyForUser(refreshToken, userId);
+    }
+
+    private TokenResponse issueTokenPair(
+            Long userId,
+            RefreshTokenService.IssuedRefreshToken refreshToken
+    ) {
+        JwtTokenService.IssuedAccessToken accessToken = jwtTokenService.issue(userId);
+        return new TokenResponse(
+                accessToken.value(),
+                "Bearer",
+                accessToken.expiresInSeconds(),
+                refreshToken.value(),
+                refreshToken.expiresInSeconds()
+        );
     }
 
     public UserResponse findById(Long id) {
@@ -99,7 +107,7 @@ public class AuthService {
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
     }
 
-    private static String normalize(String email) {
+    public static String normalize(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 }

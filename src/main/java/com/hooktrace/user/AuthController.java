@@ -1,6 +1,8 @@
 package com.hooktrace.user;
 
 import com.hooktrace.user.AuthDtos.LoginRequest;
+import com.hooktrace.user.AuthDtos.LogoutRequest;
+import com.hooktrace.user.AuthDtos.RefreshRequest;
 import com.hooktrace.user.AuthDtos.RegisterRequest;
 import com.hooktrace.user.AuthDtos.TokenResponse;
 import com.hooktrace.user.AuthDtos.UserResponse;
@@ -38,6 +40,20 @@ public class AuthController {
             HttpServletRequest servletRequest
     ) {
         return authService.login(request, servletRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/refresh")
+    public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
+        return authService.refresh(request);
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody LogoutRequest request
+    ) {
+        authService.logout(Long.valueOf(jwt.getSubject()), request.refreshToken());
     }
 
     @GetMapping("/me")

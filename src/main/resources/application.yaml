@@ -26,6 +26,27 @@ app:
   jwt:
     secret: ${JWT_SECRET}
     expiration: ${JWT_EXPIRATION:PT1H}
+  auth:
+    refresh-token-expiration: ${REFRESH_TOKEN_EXPIRATION:PT720H}
+  security:
+    login:
+      account:
+        max-failures: ${LOGIN_ACCOUNT_MAX_FAILURES:5}
+        window: ${LOGIN_ACCOUNT_WINDOW:PT15M}
+        block: ${LOGIN_ACCOUNT_BLOCK:PT15M}
+      ip:
+        max-failures: ${LOGIN_IP_MAX_FAILURES:20}
+        window: ${LOGIN_IP_WINDOW:PT15M}
+        block: ${LOGIN_IP_BLOCK:PT15M}
+    password-reset:
+      account:
+        max-requests: ${PASSWORD_RESET_ACCOUNT_MAX_REQUESTS:3}
+        window: ${PASSWORD_RESET_ACCOUNT_WINDOW:PT1H}
+        block: ${PASSWORD_RESET_ACCOUNT_BLOCK:PT1H}
+      ip:
+        max-requests: ${PASSWORD_RESET_IP_MAX_REQUESTS:10}
+        window: ${PASSWORD_RESET_IP_WINDOW:PT1H}
+        block: ${PASSWORD_RESET_IP_BLOCK:PT1H}
 
 server:
   error:
