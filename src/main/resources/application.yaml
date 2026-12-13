@@ -31,6 +31,8 @@ spring:
     validate-on-migrate: true
 
 app:
+  ingest:
+    base-url: ${APP_INGEST_BASE_URL:http://localhost:8080/api/v1/ingest}
   jwt:
     secret: ${JWT_SECRET}
     expiration: ${JWT_EXPIRATION:PT1H}

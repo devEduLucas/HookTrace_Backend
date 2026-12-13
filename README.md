@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** o back-end inclui cadastro, login e JWT, rate limiting persistido no MySQL, refresh tokens rotativos, CORS configurável e recuperação de senha com tokens de uso único e envio SMTP opcional. Gerenciamento de endpoints, ingestão de Webhooks e Replay ainda não estão implementados.
+> **Status atual:** o back-end inclui cadastro, login e JWT, rate limiting persistido no MySQL, refresh tokens rotativos, CORS configurável e recuperação de senha com tokens de uso único e envio SMTP opcional. O gerenciamento de endpoints de captura já está implementado. A ingestão de Webhooks, consulta de eventos e Replay ainda estão pendentes.
 
 ---
 
@@ -355,7 +355,7 @@ Regras de integridade:
 
 ## 7. API — contratos planejados
 
-As rotas abaixo são uma proposta de organização. Elas **não estão implementadas apenas por estarem documentadas aqui**.
+As rotas de gerenciamento de endpoints já estão implementadas. As demais rotas representam os contratos planejados e serão entregues nas próximas etapas.
 
 ### Autenticação
 
@@ -371,13 +371,13 @@ As rotas abaixo são uma proposta de organização. Elas **não estão implement
 
 ### Endpoints
 
-| Método | Rota proposta | Objetivo |
-|---|---|---|
-| POST | `/api/v1/endpoints` | Criar endpoint |
-| GET | `/api/v1/endpoints` | Listar endpoints do usuário |
-| GET | `/api/v1/endpoints/{id}` | Consultar endpoint |
-| PUT | `/api/v1/endpoints/{id}` | Atualizar endpoint |
-| DELETE | `/api/v1/endpoints/{id}` | Excluir endpoint |
+| Método | Rota | Objetivo | Status |
+|---|---|---|---|
+| POST | `/api/v1/endpoints` | Criar endpoint e retornar a URL de captura (token exibido uma única vez) | Implementado |
+| GET | `/api/v1/endpoints` | Listar endpoints do usuário autenticado | Implementado |
+| GET | `/api/v1/endpoints/{id}` | Consultar endpoint próprio | Implementado |
+| PUT | `/api/v1/endpoints/{id}` | Atualizar nome, descrição e estado ativo | Implementado |
+| DELETE | `/api/v1/endpoints/{id}` | Excluir endpoint próprio e seus dados associados | Implementado |
 
 ### Ingestão
 
@@ -544,6 +544,8 @@ export JWT_SECRET="$(openssl rand -base64 48)"
 
 Configure `CORS_ALLOWED_ORIGINS` com origens completas e separadas por vírgulas, por exemplo `https://app.exemplo.com,https://admin.exemplo.com`. O valor não aceita curingas nem caminhos.
 
+A URL base usada para montar os endereços públicos de captura é configurada pela variável de ambiente `APP_INGEST_BASE_URL` (propriedade `app.ingest.base-url`). O padrão local é `http://localhost:8080/api/v1/ingest`. Em produção, configure a URL pública HTTPS da API.
+
 Os limites são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW`, `LOGIN_IP_BLOCK` e os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601.
 
 Para ativar e-mail, configure `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS` e `PASSWORD_RESET_URL`. Em produção, use HTTPS. O link contém o token no fragmento `#token=...`; o front-end lê esse valor e envia-o a `POST /api/v1/auth/password/reset`.
@@ -554,7 +556,7 @@ O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Sp
 
 A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
 
-A migration `V1__create_core_tables.sql` cria as tabelas `users`, `webhook_endpoints`, `webhook_events` e `replay_attempts`. A entidade JPA `User` e o fluxo de autenticação já estão implementados. As entidades e os casos de uso de endpoints, eventos e Replay ainda serão desenvolvidos.
+A migration `V1__create_core_tables.sql` cria as tabelas `users`, `webhook_endpoints`, `webhook_events` e `replay_attempts`. As entidades e os casos de uso de usuários e gerenciamento de endpoints estão implementados. Os domínios de eventos e Replay ainda serão desenvolvidos.
 
 ---
 
@@ -583,6 +585,12 @@ HookTrace_Backend/
 │   │   │   │   ├── RefreshTokenService.java
 │   │   │   │   ├── SecurityConfig.java
 │   │   │   │   └── TokenDigests.java
+│   │   │   ├── endpoint/
+│   │   │   │   ├── EndpointDtos.java
+│   │   │   │   ├── WebhookEndpoint.java
+│   │   │   │   ├── WebhookEndpointController.java
+│   │   │   │   ├── WebhookEndpointRepository.java
+│   │   │   │   └── WebhookEndpointService.java
 │   │   │   ├── user/
 │   │   │   │   ├── AuthController.java
 │   │   │   │   ├── AuthDtos.java
@@ -616,7 +624,7 @@ HookTrace_Backend/
 └── pom.xml
 ```
 
-Os módulos de negócio (`user`, `endpoint`, `webhook`, `replay` e `dashboard`) serão criados junto com suas primeiras implementações, evitando diretórios e classes vazias.
+Os módulos `user` e `endpoint` já possuem suas primeiras implementações. Os módulos `webhook`, `replay` e `dashboard` serão criados junto com os respectivos casos de uso, evitando diretórios e classes vazias.
 
 ---
 
@@ -642,14 +650,15 @@ Os módulos de negócio (`user`, `endpoint`, `webhook`, `replay` e `dashboard`) 
 - [x] Implementar refresh token rotativo, reutilização e revogação.
 - [x] Configurar CORS por origens explícitas.
 - [x] Implementar solicitação e redefinição de senha com token de uso único.
-- [ ] Testar isolamento entre usuários nos recursos de negócio quando endpoints e eventos forem implementados.
+- [x] Testar isolamento entre usuários no gerenciamento de endpoints.
+- [ ] Testar isolamento entre usuários na consulta de eventos quando esse domínio for implementado.
 
 ### Etapa 3 — Endpoints
 
-- [ ] Criar e gerenciar endpoints de captura.
-- [ ] Gerar tokens públicos seguros.
-- [ ] Implementar ativação e desativação.
-- [ ] Implementar testes de autorização e propriedade.
+- [x] Criar e gerenciar endpoints de captura.
+- [x] Gerar tokens públicos seguros e persistir somente o hash SHA-256.
+- [x] Implementar ativação e desativação.
+- [x] Implementar testes de autorização e propriedade.
 
 ### Etapa 4 — Ingestão
 
