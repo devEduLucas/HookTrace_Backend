@@ -53,3 +53,4 @@ jobs:
           DB_URL: jdbc:mysql://127.0.0.1:3306/hooktrace_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
           DB_USERNAME: hooktrace
           DB_PASSWORD: hooktrace_dev_password
+          JWT_SECRET: ci-only-secret-not-for-production-0123456789
