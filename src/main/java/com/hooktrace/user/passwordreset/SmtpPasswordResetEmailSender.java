@@ -6,7 +6,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
@@ -46,7 +45,7 @@ public class SmtpPasswordResetEmailSender implements PasswordResetEmailSender {
                     Se você não solicitou a redefinição, ignore esta mensagem.
                     """.formatted(resetUrl, Math.max(1, expiresIn.toMinutes())));
             mailSender.send(message);
-        } catch (MailException exception) {
+        } catch (Exception exception) {
             // Never log recipient, reset token or URL.
             LOGGER.warn("Password reset e-mail delivery failed; SMTP configuration should be checked.");
         }

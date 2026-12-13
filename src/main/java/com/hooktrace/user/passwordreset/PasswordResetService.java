@@ -11,6 +11,8 @@ import com.hooktrace.security.TokenDigests;
 import com.hooktrace.user.AuthService;
 import com.hooktrace.user.User;
 import com.hooktrace.user.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Service
 public class PasswordResetService {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(PasswordResetService.class);
     private static final String GENERIC_MESSAGE =
             "Se a conta estiver cadastrada, você receberá as instruções para redefinir sua senha.";
 
@@ -95,7 +98,12 @@ public class PasswordResetService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                emailSender.sendPasswordResetEmail(recipient, resetUrl, tokenExpiration);
+                try {
+                    emailSender.sendPasswordResetEmail(recipient, resetUrl, tokenExpiration);
+                } catch (RuntimeException exception) {
+                    // A mail-dispatch failure must not reveal account existence or token data.
+                    LOGGER.warn("Password reset e-mail dispatch could not be queued.");
+                }
             }
         });
     }
