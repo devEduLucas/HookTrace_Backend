@@ -68,8 +68,10 @@ public class AuthService {
         String email = normalize(request.email());
         rateLimiter.ensureLoginAllowed(email, clientIp);
 
-        Optional<User> user = users.findByEmail(email)
-                .flatMap(candidate -> users.findByIdForUpdate(candidate.getId()))
+        // Read only the id first. Loading the entity before the lock could leave a stale password hash
+        // in the persistence context while a password reset is changing it.
+        Optional<User> user = users.findIdByEmail(email)
+                .flatMap(users::findByIdForUpdate)
                 .filter(found -> found.getEmail().equals(email));
         String passwordHash = user.map(User::getPasswordHash).orElse(timingSafeDummyHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
@@ -79,7 +81,9 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos.");
         }
 
-        rateLimiter.clearLoginFailures(email, clientIp);
+        // A valid login clears this account's failures, but must not forgive failures from this IP
+        // against other accounts.
+        rateLimiter.clearLoginAccountFailures(email);
         return issueTokenPair(user.get().getId(), refreshTokenService.issue(user.get()));
     }
 

@@ -95,6 +95,44 @@ class AuthSecurityFeaturesTests {
     }
 
     @Test
+    void successfulLoginMustNotResetIpLimit() throws Exception {
+        String ip = uniqueIp();
+        String validEmail = uniqueEmail();
+        register(validEmail, "senha-segura");
+
+        // Failures against different accounts must accumulate in the IP bucket.
+        for (int attempt = 0; attempt < 4; attempt++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .with(remoteAddress(ip))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"%s","password":"wrong-password"}
+                                    """.formatted(uniqueEmail())))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // A successful login clears only this account's counter, not the shared IP counter.
+        login(validEmail, "senha-segura", ip);
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(remoteAddress(ip))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"wrong-password"}
+                                """.formatted(uniqueEmail())))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(remoteAddress(ip))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"wrong-password"}
+                                """.formatted(uniqueEmail())))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+    }
+
+    @Test
     void shouldRotateRefreshTokensAndRevokeFamilyWhenOldTokenIsReused() throws Exception {
         String email = uniqueEmail();
         register(email, "senha-segura");

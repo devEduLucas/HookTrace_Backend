@@ -67,10 +67,10 @@ public class PasswordResetService {
         rateLimiter.ensurePasswordResetAllowed(email, clientIp);
         rateLimiter.recordPasswordResetRequest(email, clientIp);
 
-        Optional<User> candidate = users.findByEmail(email);
-        if (candidate.isEmpty()) return;
+        Optional<Long> userId = users.findIdByEmail(email);
+        if (userId.isEmpty()) return;
 
-        Optional<User> foundUser = users.findByIdForUpdate(candidate.get().getId())
+        Optional<User> foundUser = users.findByIdForUpdate(userId.get())
                 .filter(user -> user.getEmail().equals(email));
         if (foundUser.isEmpty()) return;
 
