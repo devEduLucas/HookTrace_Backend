@@ -7,6 +7,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
@@ -28,6 +30,7 @@ public class WebhookEndpoint {
     @Column(length = 500)
     private String description;
 
+    @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "public_token_hash", nullable = false, unique = true, columnDefinition = "BINARY(32)")
     private byte[] publicTokenHash;
 
