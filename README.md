@@ -1,0 +1,614 @@
+# HookTrace — Backend
+
+> Plataforma para recebimento, inspeção, teste e monitoramento de Webhooks.
+>
+> **Tagline:** Understand every request.
+
+[![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-6DB33F?logo=springboot)](https://spring.io/projects/spring-boot)
+[![Maven](https://img.shields.io/badge/Maven-3.10.3-C71A36?logo=apachemaven)](https://maven.apache.org/)
+[![MySQL](https://img.shields.io/badge/Database-MySQL%208-4479A1?logo=mysql)](https://www.mysql.com/)
+
+O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
+
+> **Status atual:** fundação do projeto criada. A aplicação Spring Boot, o Maven Wrapper e as dependências iniciais estão no repositório. As funcionalidades de produto descritas abaixo são o escopo planejado e **não devem ser consideradas implementadas** até que existam código e testes correspondentes.
+
+---
+
+## 1. Contexto e problema
+
+Sistemas como gateways de pagamento, plataformas de e-commerce e serviços de terceiros usam Webhooks para notificar outras aplicações quando um evento acontece.
+
+Por exemplo, uma plataforma pode enviar uma requisição HTTP para avisar que um pagamento foi aprovado:
+
+```json
+{
+  "event": "payment.approved",
+  "paymentId": "12345",
+  "amount": 150.00,
+  "status": "approved"
+}
+```
+
+Durante o desenvolvimento de integrações, nem sempre é fácil descobrir:
+
+- Se a requisição chegou ao destino.
+- Quais headers, parâmetros e dados foram enviados.
+- Qual resposta HTTP foi retornada.
+- Por que uma tentativa falhou.
+- Como reproduzir uma requisição para depurar uma integração.
+
+O HookTrace pretende oferecer um ambiente centralizado para inspecionar essas chamadas e testar novamente seu processamento.
+
+## 2. Como o produto deverá funcionar
+
+1. Um usuário autenticado cria um endpoint de captura no HookTrace.
+2. O HookTrace gera uma URL pública exclusiva para esse endpoint.
+3. O usuário configura essa URL no serviço externo que enviará os Webhooks.
+4. Quando o serviço externo envia uma requisição, a API registra o método, os headers permitidos, os parâmetros, o corpo e o horário de recebimento.
+5. O usuário consulta o evento no painel web.
+6. Para depuração, o usuário configura um destino próprio e solicita um Replay.
+7. O HookTrace envia uma nova requisição ao destino e registra o resultado sem sobrescrever o evento original.
+
+**Recebimento e Replay são fluxos diferentes:**
+
+- **Ingestão:** recebe e registra a requisição enviada ao endpoint público do HookTrace.
+- **Replay:** envia os dados de um evento já registrado para uma URL de destino configurada pelo usuário.
+
+O HookTrace não é um gateway de pagamentos e não deve executar automaticamente operações de negócio do sistema externo.
+
+## 3. Escopo funcional
+
+Os itens desta seção descrevem o comportamento esperado. O roadmap indica o que ainda precisa ser desenvolvido.
+
+### 3.1. Autenticação e usuários
+
+- Cadastro e autenticação de usuários.
+- Senhas armazenadas com hash seguro.
+- Autenticação baseada em JWT.
+- Autorização dos recursos pertencentes a cada usuário.
+
+### 3.2. Endpoints de captura
+
+- Criar, listar, consultar, ativar, desativar e excluir endpoints.
+- Gerar identificadores públicos únicos e imprevisíveis.
+- Receber diferentes métodos HTTP.
+- Permitir que sistemas externos enviem requisições sem possuir conta no HookTrace.
+- Associar cada endpoint ao usuário proprietário.
+
+### 3.3. Eventos recebidos
+
+Cada evento deverá preservar, conforme os limites e as políticas de segurança:
+
+- Método HTTP.
+- Headers recebidos, com mascaramento de valores sensíveis.
+- Query parameters.
+- Corpo bruto da requisição e/ou representação adequada para visualização.
+- Content-Type.
+- Data e horário de recebimento.
+- Endpoint que recebeu a requisição.
+
+O sistema não deve assumir que todo payload é JSON. O recebimento deve considerar outros tipos de conteúdo compatíveis e limites explícitos de tamanho.
+
+### 3.4. Inspeção e consulta
+
+- Listar e detalhar eventos.
+- Pesquisar e filtrar por endpoint, método, período e outros critérios úteis.
+- Implementar paginação.
+- Apresentar JSON de forma legível no painel.
+- Preservar o evento original durante toda a sua vida útil.
+
+### 3.5. Replay
+
+- Permitir que o usuário informe ou selecione um destino de sua propriedade.
+- Reenviar os dados capturados em uma nova requisição HTTP.
+- Registrar cada tentativa individualmente.
+- Registrar status HTTP, duração, erro e informações de resposta permitidas.
+- Manter o histórico de tentativas sem alterar o evento original.
+- Aplicar limites, timeouts e proteções contra abuso.
+
+### 3.6. Dashboard
+
+Indicadores planejados:
+
+- Quantidade de endpoints.
+- Quantidade de eventos recebidos.
+- Quantidade de Replays.
+- Histórico recente.
+- Distribuição de eventos por período.
+- Resultados das tentativas de Replay.
+
+### 3.7. Evoluções futuras
+
+- Atualização do painel em tempo real.
+- Processamento assíncrono.
+- Retentativas automáticas, com política e limites configuráveis.
+- Métricas e monitoramento operacional.
+- Políticas de retenção e limpeza de eventos.
+
+---
+
+## 4. Tecnologias e dependências atuais
+
+As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste repositório.
+
+| Tecnologia | Uso |
+|---|---|
+| Java 21 | Linguagem e runtime |
+| Spring Boot 4.2.0 | Base da aplicação |
+| Spring WebMVC | Construção de APIs HTTP/REST |
+| Spring Security | Autenticação e autorização |
+| Spring Data JPA | Persistência e acesso a dados |
+| Hibernate | ORM utilizado pelo JPA |
+| MySQL Connector/J | Driver JDBC do MySQL |
+| MySQL 8 | Banco relacional planejado |
+| Flyway | Versionamento do schema |
+| Lombok | Redução de código repetitivo |
+| Spring Boot Actuator | Endpoints de saúde e observabilidade |
+| Spring Boot DevTools | Apoio ao desenvolvimento |
+| Maven Wrapper 3.3.4 | Execução padronizada do Maven |
+| Maven 3.10.3 | Distribuição configurada no Wrapper |
+| JUnit / Spring Boot Test | Testes automatizados |
+
+### Dependências já presentes
+
+- `spring-boot-starter-actuator`
+- `spring-boot-starter-data-jpa`
+- `spring-boot-starter-flyway`
+- `spring-boot-starter-security`
+- `spring-boot-starter-validation`
+- `spring-boot-starter-webmvc`
+- `flyway-mysql`
+- `mysql-connector-j`
+- `lombok`
+- `spring-boot-devtools`
+- Starters de teste do Spring Boot para os módulos correspondentes.
+
+### Dependências que poderão ser adicionadas quando necessárias
+
+| Dependência / tecnologia | Finalidade | Situação |
+|---|---|---|
+| JJWT ou alternativa compatível | Geração e validação de JWT | Planejada |
+| Springdoc OpenAPI | Documentação Swagger/OpenAPI | Planejada |
+| Spring Security Test | Testes de segurança | A avaliar conforme os testes |
+| Testcontainers | Testes de integração com MySQL real em container | Futura |
+| Redis | Cache, controle temporário ou coordenação | Futura |
+| RabbitMQ | Processamento assíncrono | Futura |
+| WebSocket | Atualização em tempo real | Futura |
+
+Não adicionar essas dependências automaticamente. Primeiro identificar a necessidade e avaliar a compatibilidade com a versão do Spring Boot utilizada.
+
+**Banco de dados:** MySQL 8 é a escolha do projeto. PostgreSQL não faz parte da configuração planejada.
+
+---
+
+## 5. Arquitetura e organização do código
+
+A primeira versão deverá seguir um **monólito modular**. Não separar em microsserviços sem uma justificativa concreta de escala, isolamento ou operação.
+
+A organização proposta por domínio é:
+
+```text
+src/main/java/com/hooktrace/
+├── config/       # Configurações da aplicação
+├── security/     # Autenticação, autorização e filtros
+├── common/       # Componentes compartilhados e tratamento de erros
+├── user/         # Usuários e autenticação
+├── endpoint/     # Endpoints de captura
+├── webhook/      # Ingestão e consulta de eventos
+├── replay/       # Reenvio e histórico de tentativas
+└── dashboard/    # Indicadores e consultas agregadas
+```
+
+Cada domínio poderá conter, conforme a complexidade real:
+
+- `controller/`: entrada HTTP e contratos da API.
+- `service/`: regras de negócio e casos de uso.
+- `repository/`: persistência.
+- `entity/`: entidades JPA.
+- `dto/`: objetos de entrada e saída.
+- `mapper/`: conversões entre DTOs e entidades.
+
+Não criar todas essas pastas mecanicamente para todos os módulos. A estrutura deve acompanhar as necessidades reais e evitar abstrações vazias.
+
+### Fluxo de ingestão planejado
+
+```text
+Sistema externo
+     |
+     | HTTP request
+     v
+Endpoint público de ingestão
+     |
+     v
+Identificação e validação do endpoint
+     |
+     v
+Validação de tamanho e conteúdo
+     |
+     v
+Registro do evento
+     |
+     v
+MySQL
+     |
+     v
+Consulta pelo painel web
+```
+
+### Fluxo de Replay planejado
+
+```text
+Usuário autenticado
+     |
+     v
+Solicitação de Replay
+     |
+     v
+Verificação de propriedade do evento
+     |
+     v
+Validação segura do destino
+     |
+     v
+Envio de nova requisição HTTP
+     |
+     v
+Registro da tentativa e da resposta
+```
+
+---
+
+## 6. Modelo de dados conceitual
+
+O modelo inicial deverá considerar pelo menos as entidades abaixo. Os campos são conceituais e poderão ser ajustados antes das migrations.
+
+### User
+
+Representa a conta do usuário.
+
+- Identificador.
+- Nome.
+- E-mail único.
+- Hash da senha.
+- Datas de criação e atualização.
+
+### WebhookEndpoint
+
+Representa um endereço de captura pertencente a um usuário.
+
+- Identificador interno.
+- Usuário proprietário.
+- Nome e descrição opcional.
+- Token público imprevisível.
+- Estado ativo/inativo.
+- Destino de Replay, quando configurado.
+- Datas de criação e atualização.
+
+### WebhookEvent
+
+Representa uma requisição recebida.
+
+- Identificador.
+- Endpoint de origem.
+- Método HTTP.
+- Headers com proteção para dados sensíveis.
+- Query parameters.
+- Payload.
+- Content-Type.
+- Data e horário de recebimento.
+
+### ReplayAttempt
+
+Representa uma tentativa de reenvio.
+
+- Identificador.
+- Evento de origem.
+- URL de destino efetivamente utilizada.
+- Status HTTP, quando houver resposta.
+- Dados de resposta permitidos e limitados.
+- Duração.
+- Resultado.
+- Mensagem de erro, quando aplicável.
+- Data e horário da tentativa.
+
+Regras de integridade:
+
+- Todo endpoint pertence a um usuário.
+- Todo evento pertence a um endpoint.
+- Toda tentativa de Replay referencia um evento.
+- Consultas e alterações devem validar a propriedade do recurso.
+- O evento original não deve ser sobrescrito por um Replay.
+- Índices devem ser definidos para relações e filtros frequentes.
+- Payloads e respostas precisam de limites de armazenamento e políticas de retenção.
+
+---
+
+## 7. API — contratos planejados
+
+As rotas abaixo são uma proposta de organização. Elas **não estão implementadas apenas por estarem documentadas aqui**.
+
+### Autenticação
+
+| Método | Rota proposta | Objetivo |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Cadastrar usuário |
+| POST | `/api/v1/auth/login` | Autenticar usuário |
+| GET | `/api/v1/auth/me` | Consultar usuário autenticado |
+
+### Endpoints
+
+| Método | Rota proposta | Objetivo |
+|---|---|---|
+| POST | `/api/v1/endpoints` | Criar endpoint |
+| GET | `/api/v1/endpoints` | Listar endpoints do usuário |
+| GET | `/api/v1/endpoints/{id}` | Consultar endpoint |
+| PUT | `/api/v1/endpoints/{id}` | Atualizar endpoint |
+| DELETE | `/api/v1/endpoints/{id}` | Excluir endpoint |
+
+### Ingestão
+
+| Método | Rota proposta | Objetivo |
+|---|---|---|
+| Qualquer método HTTP permitido | `/api/v1/ingest/{publicToken}` | Receber requisição externa |
+
+A rota de ingestão é pública no sentido de não exigir login do remetente, mas precisa validar o token do endpoint, limites de requisição e políticas de abuso.
+
+### Eventos e Replay
+
+| Método | Rota proposta | Objetivo |
+|---|---|---|
+| GET | `/api/v1/endpoints/{id}/events` | Listar eventos |
+| GET | `/api/v1/events/{id}` | Consultar evento |
+| POST | `/api/v1/events/{id}/replay` | Solicitar Replay |
+| GET | `/api/v1/events/{id}/replays` | Consultar tentativas |
+
+### Dashboard
+
+| Método | Rota proposta | Objetivo |
+|---|---|---|
+| GET | `/api/v1/dashboard` | Consultar indicadores |
+
+As rotas definitivas devem ser revisadas ao implementar os respectivos casos de uso, mantendo convenções REST, validação, autorização e respostas de erro consistentes.
+
+---
+
+## 8. Segurança — requisitos obrigatórios
+
+Segurança é parte central do produto, especialmente porque o HookTrace recebe dados externos e realiza requisições HTTP de saída.
+
+### Isolamento entre usuários
+
+- Um usuário só pode consultar e modificar seus próprios endpoints, eventos e tentativas.
+- Não confiar apenas em IDs enviados pelo front-end.
+- Validar a propriedade do recurso no back-end em cada operação.
+- Evitar exposição de existência de recursos pertencentes a terceiros.
+
+### Ingestão pública
+
+- Utilizar tokens públicos de alta entropia, não IDs sequenciais.
+- Aplicar limite de tamanho de corpo e quantidade de requisições.
+- Tratar headers, parâmetros e payloads como entrada não confiável.
+- Mascarar headers como `Authorization`, `Cookie`, `Set-Cookie` e outros valores sensíveis.
+- Evitar registrar tokens, credenciais ou dados pessoais desnecessários em logs.
+- Configurar políticas de retenção e exclusão.
+
+### Replay e proteção contra SSRF
+
+Replay cria um risco de **Server-Side Request Forgery (SSRF)**. A URL de destino não pode ser aceita sem validação no servidor.
+
+A implementação deverá:
+
+- Permitir somente esquemas HTTP e HTTPS.
+- Bloquear localhost, loopback, redes privadas, link-local, multicast, endereços reservados e endpoints de metadados de cloud.
+- Validar a resolução DNS e os endereços IP efetivamente utilizados na conexão.
+- Revalidar cada destino de redirecionamento ou, preferencialmente, desabilitar redirecionamentos inicialmente.
+- Mitigar DNS rebinding e mudanças de resolução entre validação e conexão.
+- Aplicar timeout de conexão e leitura, limite de resposta e controle de concorrência.
+- Não encaminhar automaticamente credenciais do HookTrace ao destino.
+- Não permitir esquemas como `file:`, `ftp:` ou outros que não sejam HTTP(S).
+
+Uma validação superficial por string ou no front-end não é proteção suficiente.
+
+### Autenticação e segredos
+
+- Nunca armazenar senhas em texto puro.
+- Nunca versionar senhas, tokens, chaves JWT ou credenciais de banco.
+- Usar variáveis de ambiente ou mecanismo de segredos em produção.
+- Definir expiração e validação dos tokens de autenticação.
+- Manter respostas de erro sem stack traces ou informações internas em produção.
+
+---
+
+## 9. Configuração local
+
+### Pré-requisitos
+
+- JDK 21.
+- Git.
+- MySQL 8 quando a camada de persistência for configurada.
+- IntelliJ IDEA ou outra IDE com suporte a Maven.
+
+O Maven Wrapper já está incluído; não é necessário instalar Maven globalmente para executar os comandos do projeto.
+
+### Clonar o repositório
+
+```bash
+git clone https://github.com/devEduLucas/HookTrace_Backend.git
+cd HookTrace_Backend
+```
+
+### Executar no Windows
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+### Executar no Linux ou macOS
+
+```bash
+./mvnw spring-boot:run
+```
+
+### Executar os testes
+
+Windows:
+
+```powershell
+.\mvnw.cmd test
+```
+
+Linux/macOS:
+
+```bash
+./mvnw test
+```
+
+### Estado da configuração do banco
+
+Neste estágio, o arquivo `src/main/resources/application.yaml` contém somente o nome da aplicação. A conexão com MySQL, as variáveis de ambiente, as migrations de domínio e as entidades ainda precisam ser implementadas.
+
+Não assumir que o banco está conectado ou que o schema já foi criado.
+
+---
+
+## 10. Estrutura atual do repositório
+
+A estrutura inicial confirmada é:
+
+```text
+HookTrace_Backend/
+├── .mvn/
+│   └── wrapper/
+├── src/
+│   ├── main/
+│   │   ├── java/com/hooktrace/
+│   │   │   └── HooktraceBackendApplication.java
+│   │   └── resources/
+│   │       └── application.yaml
+│   └── test/
+│       └── java/com/hooktrace/
+│           └── HooktraceBackendApplicationTests.java
+├── .gitattributes
+├── .gitignore
+├── mvnw
+├── mvnw.cmd
+└── pom.xml
+```
+
+A estrutura por módulos descrita anteriormente é o destino arquitetural proposto, não a estrutura já existente.
+
+---
+
+## 11. Roadmap
+
+### Etapa 1 — Fundação e configuração
+
+- [ ] Validar compilação e execução com Java 21.
+- [ ] Definir configuração por ambiente.
+- [ ] Configurar conexão com MySQL 8.
+- [ ] Configurar Flyway e primeira migration.
+- [ ] Configurar tratamento global de erros.
+- [ ] Definir padrões de DTOs, validação e respostas HTTP.
+- [ ] Configurar pipeline de CI.
+
+### Etapa 2 — Usuários e segurança
+
+- [ ] Implementar cadastro e login.
+- [ ] Implementar hash de senha.
+- [ ] Implementar JWT.
+- [ ] Configurar autorização.
+- [ ] Testar isolamento entre usuários.
+
+### Etapa 3 — Endpoints
+
+- [ ] Criar e gerenciar endpoints de captura.
+- [ ] Gerar tokens públicos seguros.
+- [ ] Implementar ativação e desativação.
+- [ ] Implementar testes de autorização e propriedade.
+
+### Etapa 4 — Ingestão
+
+- [ ] Criar rota pública de ingestão.
+- [ ] Receber métodos HTTP permitidos.
+- [ ] Capturar headers, query parameters e payload.
+- [ ] Persistir eventos.
+- [ ] Implementar limites e mascaramento de dados sensíveis.
+- [ ] Criar testes de integração.
+
+### Etapa 5 — Consulta e inspeção
+
+- [ ] Listar eventos por endpoint.
+- [ ] Consultar detalhes.
+- [ ] Implementar filtros e paginação.
+- [ ] Garantir isolamento e desempenho das consultas.
+
+### Etapa 6 — Replay
+
+- [ ] Implementar configuração de destino.
+- [ ] Implementar proteção SSRF.
+- [ ] Implementar envio HTTP com limites e timeouts.
+- [ ] Persistir cada tentativa.
+- [ ] Exibir e testar resultados de sucesso e falha.
+
+### Etapa 7 — Evolução e produção
+
+- [ ] Implementar dashboard agregado.
+- [ ] Implementar atualização em tempo real, se necessário.
+- [ ] Avaliar Redis e RabbitMQ com base em gargalos reais.
+- [ ] Configurar observabilidade e alertas.
+- [ ] Definir retenção e limpeza de dados.
+- [ ] Preparar deploy e documentação de operação.
+
+---
+
+## 12. Instruções para IAs e colaboradores
+
+Este README é a referência inicial de contexto e escopo para qualquer IA ou colaborador que trabalhe neste repositório.
+
+### Antes de implementar
+
+1. Inspecione o código, o `pom.xml`, as configurações e os testes existentes.
+2. Confirme o que está realmente implementado. Roadmap e contratos planejados não são evidência de funcionalidades prontas.
+3. Identifique os arquivos necessários para a tarefa e o impacto nas regras de negócio.
+4. Verifique compatibilidade de dependências com Spring Boot 4.2.0 e Java 21.
+
+### Regras de implementação
+
+- Não alterar a branch `main` diretamente.
+- Criar uma branch específica para cada tarefa ou conjunto coeso de alterações.
+- Abrir Pull Request para revisão; não realizar merge sem autorização do responsável.
+- Não modificar arquivos sem relação com a solicitação.
+- Não fazer refatorações amplas ou mudanças extras sem justificativa.
+- Preservar MySQL 8 como banco de dados planejado.
+- Não trocar a versão do Java ou do Spring Boot sem necessidade técnica e autorização.
+- Não adicionar Redis, RabbitMQ, WebSockets, JWT ou bibliotecas adicionais sem avaliar o estágio do projeto e justificar a inclusão.
+- Não armazenar segredos no código ou em arquivos versionados.
+- Manter regras de autorização e isolamento de dados no back-end.
+- Proteger rigorosamente a funcionalidade de Replay contra SSRF.
+- Criar ou atualizar testes para as regras alteradas.
+- Executar build e testes antes de considerar a tarefa concluída.
+- Atualizar a documentação quando contratos, configurações ou comportamentos mudarem.
+
+### Relatório obrigatório ao concluir uma tarefa
+
+Informar no PR ou na resposta:
+
+- Objetivo da alteração.
+- Arquivos modificados.
+- Regras de negócio afetadas.
+- Dependências adicionadas ou removidas e justificativa.
+- Testes executados e resultados reais.
+- Limitações ou pendências conhecidas.
+
+**Não afirmar que testes passaram se eles não foram executados. Não afirmar que uma funcionalidade está pronta se apenas sua estrutura foi criada.**
+
+---
+
+## 13. Objetivo do projeto
+
+Construir uma plataforma útil para desenvolvedores que precisam entender o comportamento de integrações HTTP, com foco em confiabilidade, segurança e facilidade de depuração.
+
+O HookTrace deverá evoluir de uma API inicial para um serviço capaz de receber, registrar, inspecionar e reproduzir Webhooks de maneira controlada.
+
+**HookTrace — Understand every request.**
