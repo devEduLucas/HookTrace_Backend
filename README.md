@@ -487,6 +487,24 @@ No Linux/macOS, use `cp .env.example .env` antes de executar os comandos do Dock
 
 Os valores padrão de desenvolvimento do `application.yaml` correspondem aos valores do `.env.example`. Caso altere usuário, senha, porta ou URL, configure também `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` nas variáveis de ambiente da execução do IntelliJ IDEA. O arquivo `.env` é lido pelo Docker Compose; o Spring Boot não o carrega automaticamente.
 
+### Configurar o segredo JWT localmente
+
+A aplicação exige `JWT_SECRET` com pelo menos 32 bytes. Gere um segredo forte e configure-o no ambiente da execução do IntelliJ IDEA ou no terminal.
+
+PowerShell:
+
+```powershell
+$env:JWT_SECRET = "seu-segredo-local-com-pelo-menos-32-bytes"
+```
+
+Git Bash:
+
+```bash
+export JWT_SECRET="$(openssl rand -base64 48)"
+```
+
+`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT1H`. O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Spring Boot iniciado pela IDE.
+
 ### Estado da persistência
 
 A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
@@ -511,11 +529,19 @@ HookTrace_Backend/
 │   │   │   │   └── exception/
 │   │   │   │       ├── GlobalExceptionHandler.java
 │   │   │   │       └── ResourceNotFoundException.java
+│   │   │   ├── security/SecurityConfig.java
+│   │   │   ├── user/
+│   │   │   │   ├── AuthController.java
+│   │   │   │   ├── AuthDtos.java
+│   │   │   │   ├── AuthService.java
+│   │   │   │   ├── User.java
+│   │   │   │   └── UserRepository.java
 │   │   │   └── HooktraceBackendApplication.java
 │   │   └── resources/
 │   │       ├── db/migration/V1__create_core_tables.sql
 │   │       └── application.yaml
 │   └── test/java/com/hooktrace/
+│       ├── AuthFlowTests.java
 │       ├── HooktraceBackendApplicationTests.java
 │       └── FlywayMigrationTests.java
 ├── .env.example
