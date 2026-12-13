@@ -54,7 +54,7 @@ public class WebhookEndpointService {
     public EndpointResponse update(Long userId, Long endpointId, UpdateEndpointRequest request) {
         WebhookEndpoint endpoint = getOwnedEndpoint(userId, endpointId);
         endpoint.update(request.name().trim(), normalizeDescription(request.description()), request.active());
-        return EndpointResponse.from(endpoints.save(endpoint));
+        return EndpointResponse.from(endpoints.saveAndFlush(endpoint));
     }
 
     @Transactional
