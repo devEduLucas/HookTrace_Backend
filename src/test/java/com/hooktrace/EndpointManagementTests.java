@@ -62,7 +62,7 @@ class EndpointManagementTests {
                                 {"name":"Privado","description":null}
                                 """))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        long id = JsonPath.read(body, "$.id");
+        long id = ((Number) JsonPath.read(body, "$.id")).longValue();
 
         mockMvc.perform(get("/api/v1/endpoints/" + id).header("Authorization", "Bearer " + other))
                 .andExpect(status().isNotFound());
