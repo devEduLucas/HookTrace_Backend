@@ -1,9 +1,12 @@
 package com.hooktrace.user;
 
 import com.hooktrace.user.AuthDtos.LoginRequest;
+import com.hooktrace.user.AuthDtos.LogoutRequest;
+import com.hooktrace.user.AuthDtos.RefreshRequest;
 import com.hooktrace.user.AuthDtos.RegisterRequest;
 import com.hooktrace.user.AuthDtos.TokenResponse;
 import com.hooktrace.user.AuthDtos.UserResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,8 +35,25 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public TokenResponse login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        return authService.login(request, servletRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/refresh")
+    public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
+        return authService.refresh(request);
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody LogoutRequest request
+    ) {
+        authService.logout(Long.valueOf(jwt.getSubject()), request.refreshToken());
     }
 
     @GetMapping("/me")

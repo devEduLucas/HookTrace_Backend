@@ -33,7 +33,19 @@ public final class AuthDtos {
         }
     }
 
-    public record TokenResponse(String accessToken, String tokenType, long expiresIn) {
+    public record RefreshRequest(@NotBlank String refreshToken) {
+    }
+
+    public record LogoutRequest(@NotBlank String refreshToken) {
+    }
+
+    public record TokenResponse(
+            String accessToken,
+            String tokenType,
+            long expiresIn,
+            String refreshToken,
+            long refreshExpiresIn
+    ) {
     }
 
     public record UserResponse(Long id, String name, String email) {
