@@ -544,7 +544,7 @@ export JWT_SECRET="$(openssl rand -base64 48)"
 
 Configure `CORS_ALLOWED_ORIGINS` com origens completas e separadas por vírgulas, por exemplo `https://app.exemplo.com,https://admin.exemplo.com`. O valor não aceita curingas nem caminhos.
 
-A URL base usada para montar os endereços públicos de captura pode ser configurada pela propriedade `app.ingest.base-url`. O padrão local é `http://localhost:8080/api/v1/ingest`.
+A URL base usada para montar os endereços públicos de captura é configurada pela variável de ambiente `APP_INGEST_BASE_URL` (propriedade `app.ingest.base-url`). O padrão local é `http://localhost:8080/api/v1/ingest`. Em produção, configure a URL pública HTTPS da API.
 
 Os limites são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW`, `LOGIN_IP_BLOCK` e os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601.
 
@@ -624,7 +624,7 @@ HookTrace_Backend/
 └── pom.xml
 ```
 
-Os módulos de negócio (`user`, `endpoint`, `webhook`, `replay` e `dashboard`) serão criados junto com suas primeiras implementações, evitando diretórios e classes vazias.
+Os módulos `user` e `endpoint` já possuem suas primeiras implementações. Os módulos `webhook`, `replay` e `dashboard` serão criados junto com os respectivos casos de uso, evitando diretórios e classes vazias.
 
 ---
 
@@ -650,7 +650,8 @@ Os módulos de negócio (`user`, `endpoint`, `webhook`, `replay` e `dashboard`) 
 - [x] Implementar refresh token rotativo, reutilização e revogação.
 - [x] Configurar CORS por origens explícitas.
 - [x] Implementar solicitação e redefinição de senha com token de uso único.
-- [ ] Testar isolamento entre usuários nos recursos de negócio quando endpoints e eventos forem implementados.
+- [x] Testar isolamento entre usuários no gerenciamento de endpoints.
+- [ ] Testar isolamento entre usuários na consulta de eventos quando esse domínio for implementado.
 
 ### Etapa 3 — Endpoints
 
