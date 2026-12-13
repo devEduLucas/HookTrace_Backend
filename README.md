@@ -355,7 +355,7 @@ Regras de integridade:
 
 ## 7. API — contratos planejados
 
-As rotas abaixo documentam os contratos atuais e planejados. O status de implementação está indicado na tabela de cada módulo.
+As rotas de gerenciamento de endpoints já estão implementadas. As demais rotas representam os contratos planejados e serão entregues nas próximas etapas.
 
 ### Autenticação
 
@@ -543,6 +543,8 @@ export JWT_SECRET="$(openssl rand -base64 48)"
 `JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT1H`. `REFRESH_TOKEN_EXPIRATION` define a validade do refresh token (padrão `PT720H`, 30 dias). `PASSWORD_RESET_TOKEN_EXPIRATION` define a validade do token de redefinição (padrão `PT30M`).
 
 Configure `CORS_ALLOWED_ORIGINS` com origens completas e separadas por vírgulas, por exemplo `https://app.exemplo.com,https://admin.exemplo.com`. O valor não aceita curingas nem caminhos.
+
+A URL base usada para montar os endereços públicos de captura pode ser configurada pela propriedade `app.ingest.base-url`. O padrão local é `http://localhost:8080/api/v1/ingest`.
 
 Os limites são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW`, `LOGIN_IP_BLOCK` e os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601.
 
