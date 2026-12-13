@@ -3,15 +3,7 @@ package com.hooktrace.security;
 import java.time.Instant;
 
 import com.hooktrace.user.User;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -36,13 +28,13 @@ public class RefreshToken {
     @Column(name = "family_id", nullable = false, length = 36, columnDefinition = "CHAR(36)")
     private String familyId;
 
-    @Column(name = "expires_at", nullable = false)
+    @Column(name = "expires_at", nullable = false, columnDefinition = "DATETIME(6)")
     private Instant expiresAt;
 
-    @Column(name = "revoked_at")
+    @Column(name = "revoked_at", columnDefinition = "DATETIME(6)")
     private Instant revokedAt;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "DATETIME(6)")
     private Instant createdAt;
 
     public RefreshToken(User user, String tokenHash, String familyId, Instant expiresAt, Instant createdAt) {
@@ -54,9 +46,7 @@ public class RefreshToken {
     }
 
     public void revoke(Instant at) {
-        if (revokedAt == null) {
-            revokedAt = at;
-        }
+        if (revokedAt == null) revokedAt = at;
     }
 
     public boolean isExpired(Instant now) {

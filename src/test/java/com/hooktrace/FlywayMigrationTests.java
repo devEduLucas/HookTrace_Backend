@@ -16,14 +16,17 @@ class FlywayMigrationTests {
             "users",
             "webhook_endpoints",
             "webhook_events",
-            "replay_attempts"
+            "replay_attempts",
+            "auth_rate_limits",
+            "refresh_tokens",
+            "password_reset_tokens"
     );
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void shouldCreateCoreTables() {
+    void shouldCreateCoreAndAuthenticationSecurityTables() {
         List<String> existingTables = jdbcTemplate.queryForList(
                 """
                 SELECT table_name
@@ -35,7 +38,7 @@ class FlywayMigrationTests {
 
         assertTrue(
                 existingTables.containsAll(REQUIRED_TABLES),
-                () -> "Flyway did not create all core tables. Existing tables: " + existingTables
+                () -> "Flyway did not create all required tables. Existing tables: " + existingTables
         );
     }
 }

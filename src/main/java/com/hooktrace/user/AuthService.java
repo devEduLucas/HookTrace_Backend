@@ -71,7 +71,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos.");
         }
 
-        rateLimiter.clearLoginAccountFailures(email);
+        rateLimiter.clearLoginFailures(email, clientIp);
         return issueTokenPair(user.get().getId(), refreshTokenService.issue(user.get()));
     }
 

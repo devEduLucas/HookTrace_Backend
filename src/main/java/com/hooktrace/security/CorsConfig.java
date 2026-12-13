@@ -1,7 +1,6 @@
 package com.hooktrace.security;
 
 import java.net.URI;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
@@ -26,17 +25,21 @@ public class CorsConfig {
                 .peek(CorsConfig::validateOrigin)
                 .toList();
 
+        if (origins.isEmpty()) {
+            throw new IllegalStateException("CORS_ALLOWED_ORIGINS deve informar pelo menos uma origem.");
+        }
+
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of(
-                "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
+                "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
         ));
         configuration.setAllowedHeaders(List.of(
                 "Authorization", "Content-Type", "Accept", "X-Requested-With"
         ));
         configuration.setExposedHeaders(List.of("Retry-After"));
         configuration.setAllowCredentials(true);
-        configuration.setMaxAge(Duration.ofHours(1));
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
@@ -54,7 +57,7 @@ public class CorsConfig {
         try {
             uri = URI.create(origin);
         } catch (IllegalArgumentException exception) {
-            throw new IllegalStateException("Origem CORS inválida: " + origin, exception);
+            throw new IllegalStateException("Origem CORS inválida.", exception);
         }
 
         boolean validScheme = "http".equalsIgnoreCase(uri.getScheme())
@@ -62,7 +65,7 @@ public class CorsConfig {
         boolean validOrigin = validScheme
                 && uri.getHost() != null
                 && uri.getUserInfo() == null
-                && (uri.getPath() == null || uri.getPath().isEmpty() || "/".equals(uri.getPath()))
+                && (uri.getPath() == null || uri.getPath().isEmpty())
                 && uri.getQuery() == null
                 && uri.getFragment() == null;
 

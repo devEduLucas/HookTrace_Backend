@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** a fundação do back-end inclui conexão MySQL por variáveis de ambiente, migrations Flyway, tratamento global de erros, Docker Compose e CI. O fluxo de cadastro, login e autenticação JWT está implementado nesta versão e possui testes automatizados; o resultado do pipeline desta branch deve ser conferido no PR. Gerenciamento de endpoints, ingestão de Webhooks e Replay ainda não estão implementados.
+> **Status atual:** o back-end inclui cadastro, login e JWT, rate limiting persistido no MySQL, refresh tokens rotativos, CORS configurável e recuperação de senha com tokens de uso único e envio SMTP opcional. Gerenciamento de endpoints, ingestão de Webhooks e Replay ainda não estão implementados.
 
 ---
 
@@ -66,15 +66,35 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 - Cadastro por `POST /api/v1/auth/register`.
 - Login por `POST /api/v1/auth/login`.
 - Consulta do usuário autenticado por `GET /api/v1/auth/me`.
+- Renovação da sessão por `POST /api/v1/auth/refresh`, com rotação do refresh token.
+- Logout por `POST /api/v1/auth/logout`, revogando a família do refresh token.
 - E-mails normalizados para minúsculas e espaços externos removidos.
 - E-mail único, com resposta HTTP 409 quando já cadastrado.
 - Senhas armazenadas com BCrypt; mínimo de 8 caracteres e limite de 72 bytes UTF-8.
-- JWT assinado com HS256, emitido pelo Spring Security/Nimbus.
-- Token com expiração configurável por `JWT_EXPIRATION` (padrão `PT1H`).
-- Rotas protegidas por padrão; cadastro, login, health check e ingestão pública são exceções.
-- A resposta de usuário não expõe o hash da senha.
+- JWT assinado com HS256 e expiração configurável por `JWT_EXPIRATION` (padrão `PT1H`).
+- Refresh tokens opacos, aleatórios, armazenados somente como SHA-256 e com expiração configurável.
+- Reutilização de token de refresh já rotacionado revoga toda a família de sessão.
+- Cadastro, login, refresh, recuperação e health são públicos; demais rotas de API exigem JWT.
+- A resposta de usuário não expõe hash de senha ou tokens persistidos.
 
-O fluxo atual não inclui refresh token, limitação de tentativas de login ou política CORS dedicada; esses pontos permanecem como evolução.
+### 3.2. Proteções de autenticação
+
+- Tentativas de login limitadas por conta e por IP, com bloqueio temporário e HTTP 429.
+- O rate limiter persiste contadores no MySQL e guarda HMAC dos identificadores, sem e-mail/IP em claro.
+- Falhas de login para e-mail inexistente e senha incorreta retornam a mesma resposta.
+- Solicitação de recuperação retorna a mesma mensagem para contas existentes e inexistentes.
+- O endpoint de recuperação possui limites próprios por conta e IP.
+- Tokens de recuperação são aleatórios, armazenados por hash SHA-256, expiram e só podem ser usados uma vez.
+- Após redefinir senha, todos os refresh tokens do usuário são revogados.
+
+### 3.3. Recuperação de senha
+
+- Solicitação por `POST /api/v1/auth/password/forgot` (HTTP 202).
+- Redefinição por `POST /api/v1/auth/password/reset` (HTTP 204).
+- O envio é feito por SMTP quando `MAIL_ENABLED=true`.
+- O link utiliza um fragmento `#token=...` para não enviar o token ao servidor do front-end em requisições HTTP.
+- O front-end deve ler o token no fragmento da URL e enviá-lo no corpo da requisição de reset.
+- Em desenvolvimento, o envio fica desativado até configurar SMTP.
 
 ### 3.2. Endpoints de captura
 
@@ -166,6 +186,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 - `spring-boot-starter-flyway`
 - `spring-boot-starter-security`
 - `spring-boot-starter-security-oauth2-resource-server`
+- `spring-boot-starter-mail`
 - `spring-boot-starter-validation`
 - `spring-boot-starter-webmvc`
 - `flyway-mysql`
@@ -343,6 +364,10 @@ As rotas abaixo são uma proposta de organização. Elas **não estão implement
 | POST | `/api/v1/auth/register` | Cadastrar usuário |
 | POST | `/api/v1/auth/login` | Autenticar usuário |
 | GET | `/api/v1/auth/me` | Consultar usuário autenticado |
+| POST | `/api/v1/auth/refresh` | Rotacionar refresh token |
+| POST | `/api/v1/auth/logout` | Revogar a família de refresh tokens |
+| POST | `/api/v1/auth/password/forgot` | Solicitar redefinição de senha |
+| POST | `/api/v1/auth/password/reset` | Redefinir senha com token de uso único |
 
 ### Endpoints
 
@@ -421,11 +446,23 @@ Uma validação superficial por string ou no front-end não é proteção sufici
 ### Autenticação e segredos
 
 - Senhas são armazenadas com BCrypt, nunca em texto puro.
-- A variável `JWT_SECRET` é obrigatória, possui mínimo de 32 bytes e não tem valor padrão.
-- O JWT usa HS256 e possui expiração configurável.
-- Nunca versionar senhas, tokens, chaves JWT ou credenciais de banco.
-- Usar variáveis de ambiente ou mecanismo de segredos em produção.
+- `JWT_SECRET` é obrigatório e deve possuir pelo menos 32 bytes.
+- Refresh e password reset tokens são aleatórios, têm expiração e são armazenados somente como SHA-256.
+- Refresh tokens são rotacionados; reutilização de token revogado invalida a família.
+- Rate limiting é persistido no MySQL; identificadores são HMACados antes de serem gravados.
+- Falhas de login são limitadas por conta e IP; erros não revelam se o e-mail existe.
+- Nunca registrar senhas, tokens, links de reset ou credenciais.
+- Nunca versionar segredos.
 - Manter respostas de erro sem stack traces ou informações internas em produção.
+
+### CORS e SMTP
+
+- Configure `CORS_ALLOWED_ORIGINS` com origens explícitas, separadas por vírgulas e sem caminhos.
+- Curingas são rejeitados; não use `*` em produção nem desenvolvimento.
+- O SMTP fica desativado por padrão (`MAIL_ENABLED=false`).
+- Para enviar e-mails, configure `MAIL_ENABLED=true`, host, porta, usuário, senha, remetente e `PASSWORD_RESET_URL`.
+- O link de recuperação expira conforme `PASSWORD_RESET_TOKEN_EXPIRATION` (padrão `PT30M`).
+- Em produção, use HTTPS em `PASSWORD_RESET_URL` e SMTP autenticado com TLS.
 
 ---
 
@@ -503,7 +540,15 @@ Git Bash:
 export JWT_SECRET="$(openssl rand -base64 48)"
 ```
 
-`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT1H`. O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Spring Boot iniciado pela IDE.
+`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT1H`. `REFRESH_TOKEN_EXPIRATION` define a validade do refresh token (padrão `PT720H`, 30 dias). `PASSWORD_RESET_TOKEN_EXPIRATION` define a validade do token de redefinição (padrão `PT30M`).
+
+Configure `CORS_ALLOWED_ORIGINS` com origens completas e separadas por vírgulas, por exemplo `https://app.exemplo.com,https://admin.exemplo.com`. O valor não aceita curingas nem caminhos.
+
+Os limites são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW`, `LOGIN_IP_BLOCK` e os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601.
+
+Para ativar e-mail, configure `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS` e `PASSWORD_RESET_URL`. Em produção, use HTTPS. O link contém o token no fragmento `#token=...`; o front-end lê esse valor e envia-o a `POST /api/v1/auth/password/reset`.
+
+O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Spring Boot iniciado pela IDE.
 
 ### Estado da persistência
 
@@ -529,19 +574,39 @@ HookTrace_Backend/
 │   │   │   │   └── exception/
 │   │   │   │       ├── GlobalExceptionHandler.java
 │   │   │   │       └── ResourceNotFoundException.java
-│   │   │   ├── security/SecurityConfig.java
+│   │   │   ├── security/
+│   │   │   │   ├── AuthRateLimiter.java
+│   │   │   │   ├── CorsConfig.java
+│   │   │   │   ├── JwtTokenService.java
+│   │   │   │   ├── RefreshToken.java
+│   │   │   │   ├── RefreshTokenRepository.java
+│   │   │   │   ├── RefreshTokenService.java
+│   │   │   │   ├── SecurityConfig.java
+│   │   │   │   └── TokenDigests.java
 │   │   │   ├── user/
 │   │   │   │   ├── AuthController.java
 │   │   │   │   ├── AuthDtos.java
 │   │   │   │   ├── AuthService.java
 │   │   │   │   ├── User.java
-│   │   │   │   └── UserRepository.java
+│   │   │   │   ├── UserRepository.java
+│   │   │   │   └── passwordreset/
+│   │   │   │       ├── DisabledPasswordResetEmailSender.java
+│   │   │   │       ├── PasswordResetController.java
+│   │   │   │       ├── PasswordResetDtos.java
+│   │   │   │       ├── PasswordResetEmailSender.java
+│   │   │   │       ├── PasswordResetService.java
+│   │   │   │       ├── PasswordResetToken.java
+│   │   │   │       ├── PasswordResetTokenRepository.java
+│   │   │   │       └── SmtpPasswordResetEmailSender.java
 │   │   │   └── HooktraceBackendApplication.java
 │   │   └── resources/
 │   │       ├── db/migration/V1__create_core_tables.sql
+│   │       ├── db/migration/V2__add_auth_security_tables.sql
 │   │       └── application.yaml
 │   └── test/java/com/hooktrace/
 │       ├── AuthFlowTests.java
+│       ├── AuthSecurityFeaturesTests.java
+│       ├── CorsConfigurationTests.java
 │       ├── HooktraceBackendApplicationTests.java
 │       └── FlywayMigrationTests.java
 ├── .env.example
@@ -573,6 +638,10 @@ Os módulos de negócio (`user`, `endpoint`, `webhook`, `replay` e `dashboard`) 
 - [x] Implementar hash de senha com BCrypt.
 - [x] Implementar emissão e validação de JWT.
 - [x] Proteger as rotas autenticadas.
+- [x] Limitar tentativas de login por conta e IP.
+- [x] Implementar refresh token rotativo, reutilização e revogação.
+- [x] Configurar CORS por origens explícitas.
+- [x] Implementar solicitação e redefinição de senha com token de uso único.
 - [ ] Testar isolamento entre usuários nos recursos de negócio quando endpoints e eventos forem implementados.
 
 ### Etapa 3 — Endpoints
