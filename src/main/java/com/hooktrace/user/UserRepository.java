@@ -13,7 +13,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select user.id from User user where user.email = :email")
     Optional<Long> findIdByEmail(@Param("email") String email);
 
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
