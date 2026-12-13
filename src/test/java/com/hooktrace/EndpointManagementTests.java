@@ -4,19 +4,27 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.UUID;
+import java.util.Locale;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import com.hooktrace.security.TokenDigests;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class EndpointManagementTests {
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void shouldCreateListUpdateAndDeleteOwnedEndpoint() throws Exception {
@@ -33,6 +41,16 @@ class EndpointManagementTests {
                 .andExpect(jsonPath("$.captureUrl").isString())
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(body, "$.id")).longValue();
+        String captureUrl = JsonPath.read(body, "$.captureUrl");
+        String publicToken = captureUrl.substring(captureUrl.lastIndexOf('/') + 1);
+        org.junit.jupiter.api.Assertions.assertTrue(publicToken.matches("[A-Za-z0-9_-]{43}"));
+
+        String storedDigest = jdbcTemplate.queryForObject(
+                "SELECT LOWER(HEX(public_token_hash)) FROM webhook_endpoints WHERE id = ?",
+                String.class,
+                id
+        );
+        assertEquals(TokenDigests.sha256(publicToken), storedDigest.toLowerCase(Locale.ROOT));
 
         mockMvc.perform(get("/api/v1/endpoints").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id))
@@ -65,6 +83,12 @@ class EndpointManagementTests {
         long id = ((Number) JsonPath.read(body, "$.id")).longValue();
 
         mockMvc.perform(get("/api/v1/endpoints/" + id).header("Authorization", "Bearer " + other))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/v1/endpoints/" + id).header("Authorization", "Bearer " + other)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Invasão","description":null,"active":false}
+                                """))
                 .andExpect(status().isNotFound());
         mockMvc.perform(delete("/api/v1/endpoints/" + id).header("Authorization", "Bearer " + other))
                 .andExpect(status().isNotFound());
