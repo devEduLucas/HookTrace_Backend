@@ -3,10 +3,12 @@ package com.hooktrace;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +43,7 @@ class EndpointManagementTests {
                 .andExpect(jsonPath("$.captureUrl").isString())
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(body, "$.id")).longValue();
+        Instant createdAt = Instant.parse(JsonPath.read(body, "$.createdAt"));
         String captureUrl = JsonPath.read(body, "$.captureUrl");
         String publicToken = captureUrl.substring(captureUrl.lastIndexOf('/') + 1);
         org.junit.jupiter.api.Assertions.assertTrue(publicToken.matches("[A-Za-z0-9_-]{43}"));
@@ -62,7 +65,12 @@ class EndpointManagementTests {
                                 {"name":"Pagamentos v2","description":"Atualizado","active":false}
                                 """))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Pagamentos v2"))
-                .andExpect(jsonPath("$.active").value(false));
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(result -> {
+                    Instant updatedAt = Instant.parse(JsonPath.read(
+                            result.getResponse().getContentAsString(), "$.updatedAt"));
+                    assertTrue(updatedAt.isAfter(createdAt), "updatedAt must advance after an update");
+                });
 
         mockMvc.perform(delete("/api/v1/endpoints/" + id).header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());
