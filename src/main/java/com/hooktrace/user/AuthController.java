@@ -4,6 +4,7 @@ import com.hooktrace.user.AuthDtos.LoginRequest;
 import com.hooktrace.user.AuthDtos.RegisterRequest;
 import com.hooktrace.user.AuthDtos.TokenResponse;
 import com.hooktrace.user.AuthDtos.UserResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,8 +33,11 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public TokenResponse login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        return authService.login(request, servletRequest.getRemoteAddr());
     }
 
     @GetMapping("/me")

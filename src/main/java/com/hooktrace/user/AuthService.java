@@ -1,15 +1,16 @@
 package com.hooktrace.user;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
+import com.hooktrace.security.AuthRateLimiter;
 import com.hooktrace.user.AuthDtos.LoginRequest;
 import com.hooktrace.user.AuthDtos.RegisterRequest;
 import com.hooktrace.user.AuthDtos.TokenResponse;
 import com.hooktrace.user.AuthDtos.UserResponse;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,13 +28,16 @@ public class AuthService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
-    private final Duration expiration;
+    private final AuthRateLimiter rateLimiter;
+    private final String timingSafeDummyHash;
+    private final long expirationSeconds;
 
     public AuthService(
             UserRepository users,
             PasswordEncoder passwordEncoder,
             JwtEncoder jwtEncoder,
-            @Value("${app.jwt.expiration}") Duration expiration
+            AuthRateLimiter rateLimiter,
+            org.springframework.beans.factory.annotation.Value("${app.jwt.expiration}") java.time.Duration expiration
     ) {
         if (expiration.isZero() || expiration.isNegative()) {
             throw new IllegalArgumentException("JWT_EXPIRATION deve ser maior que zero.");
@@ -41,7 +45,9 @@ public class AuthService {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
-        this.expiration = expiration;
+        this.rateLimiter = rateLimiter;
+        this.timingSafeDummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
+        this.expirationSeconds = expiration.toSeconds();
     }
 
     public UserResponse register(RegisterRequest request) {
@@ -58,19 +64,25 @@ public class AuthService {
         }
     }
 
-    public TokenResponse login(LoginRequest request) {
-        User user = users.findByEmail(normalize(request.email()))
-                .filter(found -> passwordEncoder.matches(request.password(), found.getPasswordHash()))
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "E-mail ou senha inválidos."
-                ));
+    public TokenResponse login(LoginRequest request, String clientIp) {
+        String email = normalize(request.email());
+        rateLimiter.ensureLoginAllowed(email, clientIp);
 
+        Optional<User> user = users.findByEmail(email);
+        String passwordHash = user.map(User::getPasswordHash).orElse(timingSafeDummyHash);
+        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+
+        if (user.isEmpty() || !passwordMatches) {
+            rateLimiter.recordLoginFailure(email, clientIp);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos.");
+        }
+
+        rateLimiter.clearLoginAccountFailures(email);
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .subject(user.getId().toString())
+                .subject(user.get().getId().toString())
                 .issuedAt(now)
-                .expiresAt(now.plus(expiration))
+                .expiresAt(now.plusSeconds(expirationSeconds))
                 .build();
 
         String token = jwtEncoder.encode(JwtEncoderParameters.from(
@@ -78,7 +90,7 @@ public class AuthService {
                 claims
         )).getTokenValue();
 
-        return new TokenResponse(token, "Bearer", expiration.toSeconds());
+        return new TokenResponse(token, "Bearer", expirationSeconds);
     }
 
     public UserResponse findById(Long id) {

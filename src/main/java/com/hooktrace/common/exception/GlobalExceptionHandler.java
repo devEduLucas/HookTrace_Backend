@@ -3,6 +3,7 @@ package com.hooktrace.common.exception;
 import java.util.stream.Collectors;
 
 import com.hooktrace.common.api.ApiErrorResponse;
+import com.hooktrace.security.RateLimitExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +11,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -18,6 +18,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -44,7 +45,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (message.isBlank()) {
             message = "Os dados enviados são inválidos.";
         }
-
         return handleExceptionInternal(exception, message, headers, status, request);
     }
 
@@ -60,10 +60,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 headers, status, request);
     }
 
-    /**
-     * Preserves Spring MVC status codes such as 404, 405 and 415 while returning
-     * the API's standard error structure.
-     */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception exception,
@@ -86,6 +82,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(ApiErrorResponse.of(status, message, path));
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleRateLimit(
+            RateLimitExceededException exception,
+            HttpServletRequest request
+    ) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, Long.toString(exception.getRetryAfterSeconds()));
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .headers(headers)
+                .body(ApiErrorResponse.of(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        "Muitas tentativas. Tente novamente mais tarde.",
+                        request.getRequestURI()
+                ));
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(
             ResourceNotFoundException exception,
@@ -100,7 +112,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpServletRequest request
     ) {
         LOGGER.error("Unexpected error while processing request {}", request.getRequestURI(), exception);
-
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Ocorreu um erro interno. Tente novamente mais tarde.",
@@ -113,7 +124,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             String message,
             HttpServletRequest request
     ) {
-        ApiErrorResponse body = ApiErrorResponse.of(status, message, request.getRequestURI());
-        return ResponseEntity.status(status).body(body);
+        return ResponseEntity.status(status)
+                .body(ApiErrorResponse.of(status, message, request.getRequestURI()));
     }
 }
