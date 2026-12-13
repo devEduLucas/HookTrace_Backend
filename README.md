@@ -443,6 +443,18 @@ A implementação deverá:
 
 Uma validação superficial por string ou no front-end não é proteção suficiente.
 
+### IP do cliente e proxies reversos
+
+O rate limiter de login usa o endereço remoto resolvido pelo servidor (HttpServletRequest.getRemoteAddr()), não lê diretamente o cabeçalho enviado pelo cliente.
+
+- Spring Boot 4.2 usa a propriedade `server.request.header.forwarded.strategy=web-server`, delegando o tratamento ao servidor HTTP (Tomcat).
+- O Tomcat só processa `X-Forwarded-For` quando o proxy que abriu a conexão está na lista de proxies internos/confiáveis configurada.
+- O padrão do Tomcat reconhece algumas redes privadas e loopback. Em produção, ajuste `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` para os endereços/CIDRs reais do proxy de entrada quando os padrões não corresponderem à infraestrutura.
+- `SERVER_TOMCAT_REMOTEIP_TRUSTED_PROXIES` pode definir proxies intermediários confiáveis presentes na cadeia encaminhada.
+- O proxy na borda deve remover os cabeçalhos `Forwarded` e `X-Forwarded-*` recebidos do cliente e escrever seus próprios valores. Não exponha a aplicação diretamente a tráfego não confiável e nunca configure uma lista de proxies vazia para confiar em qualquer origem.
+
+Não confie em `X-Forwarded-For` sem controlar o proxy que o encaminha. A estratégia `web-server` não transforma, por si só, qualquer cabeçalho recebido em identidade confiável.
+
 ### Autenticação e segredos
 
 - Senhas são armazenadas com BCrypt, nunca em texto puro.
