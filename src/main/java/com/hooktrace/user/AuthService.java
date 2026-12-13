@@ -17,6 +17,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -58,11 +59,16 @@ public class AuthService {
         }
     }
 
+    /**
+     * Locks the account row before checking the password and issuing a session.
+     * Failed-login counters must commit even though the API returns HTTP 401.
+     */
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public TokenResponse login(LoginRequest request, String clientIp) {
         String email = normalize(request.email());
         rateLimiter.ensureLoginAllowed(email, clientIp);
 
-        Optional<User> user = users.findByEmail(email);
+        Optional<User> user = users.findByEmailForUpdate(email);
         String passwordHash = user.map(User::getPasswordHash).orElse(timingSafeDummyHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
 

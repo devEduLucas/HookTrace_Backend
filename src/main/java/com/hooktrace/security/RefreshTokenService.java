@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.user.User;
+import com.hooktrace.user.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,26 +16,33 @@ import org.springframework.transaction.annotation.Transactional;
 public class RefreshTokenService {
 
     private final RefreshTokenRepository repository;
+    private final UserRepository users;
     private final Duration expiration;
 
     public RefreshTokenService(
             RefreshTokenRepository repository,
+            UserRepository users,
             @Value("${app.auth.refresh-token-expiration:PT720H}") Duration expiration
     ) {
         if (expiration.isZero() || expiration.isNegative()) {
             throw new IllegalArgumentException("REFRESH_TOKEN_EXPIRATION deve ser maior que zero.");
         }
         this.repository = repository;
+        this.users = users;
         this.expiration = expiration;
     }
 
     @Transactional
     public IssuedRefreshToken issue(User user) {
+        // Use the same account-first lock order as rotation and password changes.
+        User lockedUser = users.findByIdForUpdate(user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+
         Instant now = Instant.now();
         String rawToken = TokenDigests.newOpaqueToken();
         String familyId = UUID.randomUUID().toString();
         repository.save(new RefreshToken(
-                user,
+                lockedUser,
                 TokenDigests.sha256(rawToken),
                 familyId,
                 now.plus(expiration),
@@ -43,25 +52,28 @@ public class RefreshTokenService {
     }
 
     /**
-     * Rotation is serialized by a pessimistic lock. Reusing a revoked token
-     * revokes every token in its family, including the latest descendant.
+     * All session mutations acquire locks in the same order: User, then token.
+     * This serializes simultaneous refresh, logout and password-reset operations.
      */
     @Transactional
     public RotationResult rotate(String rawToken) {
-        if (rawToken == null || rawToken.isBlank()) {
-            return RotationResult.invalid();
-        }
+        if (rawToken == null || rawToken.isBlank()) return RotationResult.invalid();
 
-        Optional<RefreshToken> found = repository.findByTokenHashForUpdate(
-                TokenDigests.sha256(rawToken)
-        );
-        if (found.isEmpty()) {
-            return RotationResult.invalid();
-        }
+        String tokenHash = TokenDigests.sha256(rawToken);
+        Optional<Long> ownerId = repository.findUserIdByTokenHash(tokenHash);
+        if (ownerId.isEmpty()) return RotationResult.invalid();
+
+        Optional<User> lockedUser = users.findByIdForUpdate(ownerId.get());
+        if (lockedUser.isEmpty()) return RotationResult.invalid();
+
+        Optional<RefreshToken> found = repository.findByTokenHashForUpdate(tokenHash);
+        if (found.isEmpty()) return RotationResult.invalid();
 
         RefreshToken current = found.get();
-        Instant now = Instant.now();
+        User owner = lockedUser.get();
+        if (!current.getUser().getId().equals(owner.getId())) return RotationResult.invalid();
 
+        Instant now = Instant.now();
         if (current.getRevokedAt() != null) {
             repository.revokeFamily(current.getFamilyId(), now);
             return RotationResult.invalid();
@@ -75,7 +87,7 @@ public class RefreshTokenService {
         current.revoke(now);
         String nextRawToken = TokenDigests.newOpaqueToken();
         repository.save(new RefreshToken(
-                current.getUser(),
+                owner,
                 TokenDigests.sha256(nextRawToken),
                 current.getFamilyId(),
                 now.plus(expiration),
@@ -84,16 +96,17 @@ public class RefreshTokenService {
 
         return new RotationResult(
                 true,
-                current.getUser().getId(),
+                owner.getId(),
                 new IssuedRefreshToken(nextRawToken, expiration.toSeconds())
         );
     }
 
     @Transactional
     public void revokeFamilyForUser(String rawToken, Long userId) {
-        if (rawToken == null || rawToken.isBlank()) {
-            return;
-        }
+        if (rawToken == null || rawToken.isBlank()) return;
+
+        Optional<User> owner = users.findByIdForUpdate(userId);
+        if (owner.isEmpty()) return;
 
         repository.findByTokenHashForUpdate(TokenDigests.sha256(rawToken))
                 .filter(token -> token.getUser().getId().equals(userId))
@@ -102,7 +115,9 @@ public class RefreshTokenService {
 
     @Transactional
     public void revokeAllForUser(Long userId) {
-        repository.revokeAllForUser(userId, Instant.now());
+        if (users.findByIdForUpdate(userId).isPresent()) {
+            repository.revokeAllForUser(userId, Instant.now());
+        }
     }
 
     public record IssuedRefreshToken(String value, long expiresInSeconds) {

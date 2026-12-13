@@ -96,20 +96,31 @@ public class PasswordResetService {
         });
     }
 
+    /**
+     * Account row is always locked before token rows. This uses the same lock
+     * order as reset requests, login and refresh-token operations.
+     */
     @Transactional
     public boolean resetPassword(String rawToken, String newPassword) {
         if (rawToken == null || rawToken.isBlank()) return false;
 
-        Optional<PasswordResetToken> found = resetTokens.findByTokenHashForUpdate(
-                TokenDigests.sha256(rawToken)
-        );
+        String tokenHash = TokenDigests.sha256(rawToken);
+        Optional<Long> userId = resetTokens.findUserIdByTokenHash(tokenHash);
+        if (userId.isEmpty()) return false;
+
+        Optional<User> lockedUser = users.findByIdForUpdate(userId.get());
+        if (lockedUser.isEmpty()) return false;
+
+        Optional<PasswordResetToken> found = resetTokens.findByTokenHashForUpdate(tokenHash);
         if (found.isEmpty()) return false;
 
         PasswordResetToken token = found.get();
+        if (!token.getUser().getId().equals(lockedUser.get().getId())) return false;
+
         Instant now = Instant.now();
         if (token.isUsed() || token.isExpired(now)) return false;
 
-        User user = token.getUser();
+        User user = lockedUser.get();
         token.markUsed(now);
         user.changePasswordHash(passwordEncoder.encode(newPassword));
 
