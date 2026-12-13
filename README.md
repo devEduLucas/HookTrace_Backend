@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** fundação do projeto criada. A aplicação Spring Boot, o Maven Wrapper e as dependências iniciais estão no repositório. As funcionalidades de produto descritas abaixo são o escopo planejado e **não devem ser consideradas implementadas** até que existam código e testes correspondentes.
+> **Status atual:** a fundação do back-end inclui configuração de conexão MySQL por variáveis de ambiente, migrations Flyway para o schema inicial, tratamento global de erros, ambiente local com Docker Compose e pipeline de CI. Cadastro, autenticação, gerenciamento de endpoints, ingestão e Replay ainda estão em desenvolvimento e não devem ser considerados implementados.
 
 ---
 
@@ -141,7 +141,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 | Spring Data JPA | Persistência e acesso a dados |
 | Hibernate | ORM utilizado pelo JPA |
 | MySQL Connector/J | Driver JDBC do MySQL |
-| MySQL 8 | Banco relacional planejado |
+| MySQL 8 | Banco relacional configurado para desenvolvimento e CI |
 | Flyway | Versionamento do schema |
 | Lombok | Redução de código repetitivo |
 | Spring Boot Actuator | Endpoints de saúde e observabilidade |
@@ -464,39 +464,59 @@ Linux/macOS:
 ./mvnw test
 ```
 
-### Estado da configuração do banco
+### Iniciar o MySQL localmente
 
-Neste estágio, o arquivo `src/main/resources/application.yaml` contém somente o nome da aplicação. A conexão com MySQL, as variáveis de ambiente, as migrations de domínio e as entidades ainda precisam ser implementadas.
+O repositório inclui `compose.yaml` para executar o MySQL 8.4 em container. No Windows PowerShell:
 
-Não assumir que o banco está conectado ou que o schema já foi criado.
+```powershell
+Copy-Item .env.example .env
+docker compose up -d mysql
+docker compose ps
+```
+
+No Linux/macOS, use `cp .env.example .env` antes de executar os comandos do Docker Compose.
+
+Os valores padrão de desenvolvimento do `application.yaml` correspondem aos valores do `.env.example`. Caso altere usuário, senha, porta ou URL, configure também `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` nas variáveis de ambiente da execução do IntelliJ IDEA. O arquivo `.env` é lido pelo Docker Compose; o Spring Boot não o carrega automaticamente.
+
+### Estado da persistência
+
+A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
+
+A migration `V1__create_core_tables.sql` cria as tabelas `users`, `webhook_endpoints`, `webhook_events` e `replay_attempts`. As entidades JPA e os casos de uso correspondentes ainda serão implementados nas próximas etapas.
 
 ---
 
 ## 10. Estrutura atual do repositório
 
-A estrutura inicial confirmada é:
+A estrutura atual após a fundação é:
 
 ```text
 HookTrace_Backend/
-├── .mvn/
-│   └── wrapper/
+├── .github/workflows/backend-ci.yml
+├── .mvn/wrapper/
 ├── src/
 │   ├── main/
 │   │   ├── java/com/hooktrace/
+│   │   │   ├── common/
+│   │   │   │   ├── api/ApiErrorResponse.java
+│   │   │   │   └── exception/
+│   │   │   │       ├── GlobalExceptionHandler.java
+│   │   │   │       └── ResourceNotFoundException.java
 │   │   │   └── HooktraceBackendApplication.java
 │   │   └── resources/
+│   │       ├── db/migration/V1__create_core_tables.sql
 │   │       └── application.yaml
-│   └── test/
-│       └── java/com/hooktrace/
-│           └── HooktraceBackendApplicationTests.java
-├── .gitattributes
-├── .gitignore
+│   └── test/java/com/hooktrace/
+│       ├── HooktraceBackendApplicationTests.java
+│       └── FlywayMigrationTests.java
+├── .env.example
+├── compose.yaml
 ├── mvnw
 ├── mvnw.cmd
 └── pom.xml
 ```
 
-A estrutura por módulos descrita anteriormente é o destino arquitetural proposto, não a estrutura já existente.
+Os módulos de negócio (`user`, `endpoint`, `webhook`, `replay` e `dashboard`) serão criados junto com suas primeiras implementações, evitando diretórios e classes vazias.
 
 ---
 
@@ -505,12 +525,12 @@ A estrutura por módulos descrita anteriormente é o destino arquitetural propos
 ### Etapa 1 — Fundação e configuração
 
 - [ ] Validar compilação e execução com Java 21.
-- [ ] Definir configuração por ambiente.
-- [ ] Configurar conexão com MySQL 8.
-- [ ] Configurar Flyway e primeira migration.
-- [ ] Configurar tratamento global de erros.
+- [x] Definir configuração por ambiente.
+- [x] Configurar conexão com MySQL 8.
+- [x] Configurar Flyway e primeira migration com o schema inicial.
+- [x] Configurar tratamento global de erros.
 - [ ] Definir padrões de DTOs, validação e respostas HTTP.
-- [ ] Configurar pipeline de CI.
+- [x] Configurar pipeline de CI com MySQL 8.4 para executar build e testes.
 
 ### Etapa 2 — Usuários e segurança
 
