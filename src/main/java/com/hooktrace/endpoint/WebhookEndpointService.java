@@ -22,8 +22,8 @@ public class WebhookEndpointService {
     private final int maxPerUser;
 
     public WebhookEndpointService(WebhookEndpointRepository endpoints, UserRepository users,
-            @Value("\${app.ingest.base-url}") String ingestBaseUrl,
-            @Value("\${app.endpoints.max-per-user:50}") int maxPerUser) {
+            @Value("${app.ingest.base-url}") String ingestBaseUrl,
+            @Value("${app.endpoints.max-per-user:50}") int maxPerUser) {
         if (maxPerUser < 1) {
             throw new IllegalStateException("ENDPOINTS_MAX_PER_USER deve ser maior que zero.");
         }

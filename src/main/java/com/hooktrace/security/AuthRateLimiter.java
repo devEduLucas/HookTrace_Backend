@@ -54,42 +54,42 @@ public class AuthRateLimiter {
     private final JdbcTemplate jdbcTemplate;
     private final byte[] hmacKey;
 
-    @Value("\${app.security.login.account.max-failures:5}")
+    @Value("${app.security.login.account.max-failures:5}")
     private int accountMaxFailures;
-    @Value("\${app.security.login.account.window:PT15M}")
+    @Value("${app.security.login.account.window:PT15M}")
     private Duration accountWindow;
-    @Value("\${app.security.login.account.block:PT15M}")
+    @Value("${app.security.login.account.block:PT15M}")
     private Duration accountBlock;
-    @Value("\${app.security.login.ip.max-failures:20}")
+    @Value("${app.security.login.ip.max-failures:20}")
     private int ipMaxFailures;
-    @Value("\${app.security.login.ip.window:PT15M}")
+    @Value("${app.security.login.ip.window:PT15M}")
     private Duration ipWindow;
-    @Value("\${app.security.login.ip.block:PT15M}")
+    @Value("${app.security.login.ip.block:PT15M}")
     private Duration ipBlock;
-    @Value("\${app.security.password-reset.account.max-requests:3}")
+    @Value("${app.security.password-reset.account.max-requests:3}")
     private int resetAccountMaxRequests;
-    @Value("\${app.security.password-reset.account.window:PT1H}")
+    @Value("${app.security.password-reset.account.window:PT1H}")
     private Duration resetAccountWindow;
-    @Value("\${app.security.password-reset.account.block:PT1H}")
+    @Value("${app.security.password-reset.account.block:PT1H}")
     private Duration resetAccountBlock;
-    @Value("\${app.security.password-reset.ip.max-requests:10}")
+    @Value("${app.security.password-reset.ip.max-requests:10}")
     private int resetIpMaxRequests;
-    @Value("\${app.security.password-reset.ip.window:PT1H}")
+    @Value("${app.security.password-reset.ip.window:PT1H}")
     private Duration resetIpWindow;
-    @Value("\${app.security.password-reset.ip.block:PT1H}")
+    @Value("${app.security.password-reset.ip.block:PT1H}")
     private Duration resetIpBlock;
-    @Value("\${app.security.register.ip.max-requests:20}")
+    @Value("${app.security.register.ip.max-requests:20}")
     private int registerIpMaxRequests;
-    @Value("\${app.security.register.ip.window:PT1H}")
+    @Value("${app.security.register.ip.window:PT1H}")
     private Duration registerIpWindow;
-    @Value("\${app.ingest.rate-limit.max-requests:120}")
+    @Value("${app.ingest.rate-limit.max-requests:120}")
     private int ingestMaxRequests;
-    @Value("\${app.ingest.rate-limit.window:PT1M}")
+    @Value("${app.ingest.rate-limit.window:PT1M}")
     private Duration ingestWindow;
 
     public AuthRateLimiter(
             JdbcTemplate jdbcTemplate,
-            @Value("\${app.jwt.secret}") String jwtSecret
+            @Value("${app.jwt.secret}") String jwtSecret
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.hmacKey = deriveKey(jwtSecret);

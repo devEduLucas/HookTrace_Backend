@@ -19,7 +19,7 @@ public class JwtTokenService {
 
     public JwtTokenService(
             JwtEncoder jwtEncoder,
-            @Value("\${app.jwt.expiration:PT15M}") Duration expiration
+            @Value("${app.jwt.expiration:PT15M}") Duration expiration
     ) {
         if (expiration.isZero() || expiration.isNegative()) {
             throw new IllegalArgumentException("JWT_EXPIRATION deve ser maior que zero.");

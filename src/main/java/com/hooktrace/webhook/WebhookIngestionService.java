@@ -61,7 +61,7 @@ public class WebhookIngestionService {
             WebhookEventRepository events,
             SensitiveHeaderEncryptionService headerEncryption,
             AuthRateLimiter rateLimiter,
-            @Value("\${app.ingest.max-body-bytes:1048576}") int maxBodyBytes
+            @Value("${app.ingest.max-body-bytes:1048576}") int maxBodyBytes
     ) {
         if (maxBodyBytes < 1 || maxBodyBytes > MAX_MEDIUM_BLOB_BYTES) {
             throw new IllegalStateException("INGESTION_MAX_BODY_BYTES deve estar entre 1 e 16777215.");
