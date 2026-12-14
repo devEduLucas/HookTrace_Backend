@@ -44,6 +44,21 @@ class FlywayMigrationTests {
     }
 
     @Test
+    void shouldAddReplayResponseTruncationColumn() {
+        Integer columnCount = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM information_schema.columns
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'replay_attempts'
+                  AND column_name = 'response_body_truncated'
+                """,
+                Integer.class
+        );
+        assertEquals(1, columnCount);
+    }
+
+    @Test
     void shouldAddRawQueryAndEncryptedHeadersColumnsToWebhookEvents() {
         Integer columnCount = jdbcTemplate.queryForObject(
                 """

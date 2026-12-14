@@ -38,8 +38,12 @@ public class DashboardService {
         if (!from.isBefore(to)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O início do período deve ser anterior ao fim.");
         }
-        if (Duration.between(from, to).compareTo(MAX_PERIOD) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O período máximo do Dashboard é de 90 dias.");
+        try {
+            if (Duration.between(from, to).compareTo(MAX_PERIOD) > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O período máximo do Dashboard é de 90 dias.");
+            }
+        } catch (ArithmeticException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Período informado inválido.");
         }
         if (to.isAfter(now.plusSeconds(60))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O fim do período não pode estar no futuro.");

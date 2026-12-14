@@ -117,7 +117,7 @@ public class ReplayService {
         long durationMs = Math.max(0, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
         long attemptId = attempts.save(new NewReplayAttempt(
                 eventId,
-                baseDestination.toASCIIString(),
+                requestUri.toASCIIString(),
                 responseStatus,
                 responseHeaders,
                 responseBody,
@@ -173,7 +173,8 @@ public class ReplayService {
         if (rawQuery == null || rawQuery.isBlank()) {
             return destination;
         }
-        String separator = destination.getRawQuery() == null ? "?" : "&";
+        String separator = destination.getRawQuery() == null ? "?"
+                : destination.getRawQuery().isEmpty() ? "" : "&";
         String combined = destination.toASCIIString() + separator + rawQuery;
         if (combined.length() > MAX_QUERY_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A URL final do Replay excede o limite permitido.");

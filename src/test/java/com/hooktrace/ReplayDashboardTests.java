@@ -65,7 +65,7 @@ class ReplayDashboardTests {
             byte[] payload = "{\"event\":\"order.created\"}".getBytes(StandardCharsets.UTF_8);
             String captured = mockMvc.perform(post("/api/v1/ingest/" + endpoint.publicToken())
                             .with(request -> {
-                                request.setQueryString("source=checkout&ref=a%%2Fb");
+                                request.setQueryString("source=checkout&ref=a%2Fb");
                                 return request;
                             })
                             .header("X-Webhook-Signature", "signature-secret")
@@ -101,7 +101,7 @@ class ReplayDashboardTests {
                             .header("Authorization", "Bearer " + accessToken))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.responseStatus").value(201))
-                    .andExpect(jsonPath("$.responseHeaders.X-Reply[0]").value("ok"));
+                    .andExpect(jsonPath("$['responseHeaders']['x-reply'][0]").value("ok"));
 
             mockMvc.perform(get("/api/v1/endpoints/" + endpoint.id() + "/events")
                             .header("Authorization", "Bearer " + accessToken)

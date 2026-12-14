@@ -44,11 +44,26 @@ public class WebhookEventService {
             );
         }
 
-        if (from != null && to != null && !from.isBefore(to)) {
+        if ((from == null) != (to == null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Informe from e to juntos para filtrar o período."
+            );
+        }
+        if (from != null && !from.isBefore(to)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O início do período deve ser anterior ao fim.");
         }
-        if (from != null && to != null && Duration.between(from, to).compareTo(Duration.ofDays(90)) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O período máximo para filtrar eventos é de 90 dias.");
+        if (from != null) {
+            try {
+                if (Duration.between(from, to).compareTo(Duration.ofDays(90)) > 0) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "O período máximo para filtrar eventos é de 90 dias."
+                    );
+                }
+            } catch (ArithmeticException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Período informado inválido.");
+            }
         }
         String normalizedMethod = normalizeMethodFilter(httpMethod);
 
