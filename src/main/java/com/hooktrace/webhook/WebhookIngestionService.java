@@ -11,10 +11,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.endpoint.WebhookEndpoint;
 import com.hooktrace.endpoint.WebhookEndpointRepository;
+import com.hooktrace.security.AuthRateLimiter;
 import com.hooktrace.security.TokenDigests;
 import com.hooktrace.webhook.WebhookEventDtos.IngestedEventResponse;
 import com.hooktrace.webhook.WebhookEventRepository.NewWebhookEvent;
@@ -22,7 +24,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -43,33 +44,24 @@ public class WebhookIngestionService {
             "content-length"
     );
 
-    private static final Set<String> SENSITIVE_HEADERS = Set.of(
-            "authorization",
-            "cookie",
-            "set-cookie",
-            "x-api-key",
-            "x-auth-token",
-            "x-access-token",
-            "x-refresh-token",
-            "x-webhook-secret",
-            "www-authenticate",
-            "x-signature",
-            "x-webhook-signature",
-            "x-hub-signature",
-            "x-hub-signature-256",
-            "stripe-signature"
+    // Provider-specific names vary. Matching sensitive terms avoids persisting
+    // credentials such as X-Gitlab-Token in the clear.
+    private static final Pattern SENSITIVE_HEADER = Pattern.compile(
+            "auth|cookie|token|secret|signature|hmac|password|api-?key"
     );
 
     private final WebhookEndpointRepository endpoints;
     private final WebhookEventRepository events;
     private final SensitiveHeaderEncryptionService headerEncryption;
+    private final AuthRateLimiter rateLimiter;
     private final int maxBodyBytes;
 
     public WebhookIngestionService(
             WebhookEndpointRepository endpoints,
             WebhookEventRepository events,
             SensitiveHeaderEncryptionService headerEncryption,
-            @Value("${app.ingest.max-body-bytes:1048576}") int maxBodyBytes
+            AuthRateLimiter rateLimiter,
+            @Value("\${app.ingest.max-body-bytes:1048576}") int maxBodyBytes
     ) {
         if (maxBodyBytes < 1 || maxBodyBytes > MAX_MEDIUM_BLOB_BYTES) {
             throw new IllegalStateException("INGESTION_MAX_BODY_BYTES deve estar entre 1 e 16777215.");
@@ -77,10 +69,14 @@ public class WebhookIngestionService {
         this.endpoints = endpoints;
         this.events = events;
         this.headerEncryption = headerEncryption;
+        this.rateLimiter = rateLimiter;
         this.maxBodyBytes = maxBodyBytes;
     }
 
-    @Transactional
+    /**
+     * Do not add @Transactional here: reading a slow/untrusted request body must
+     * not hold a database connection. Persistence happens after the body is read.
+     */
     public IngestedEventResponse capture(String publicToken, HttpServletRequest request) {
         if (publicToken == null || !publicToken.matches("[A-Za-z0-9_-]{43}")) {
             throw new ResourceNotFoundException("Endpoint de captura não encontrado.");
@@ -89,6 +85,9 @@ public class WebhookIngestionService {
         byte[] tokenHash = HexFormat.of().parseHex(TokenDigests.sha256(publicToken));
         WebhookEndpoint endpoint = endpoints.findByPublicTokenHashAndActiveTrue(tokenHash)
                 .orElseThrow(() -> new ResourceNotFoundException("Endpoint de captura não encontrado."));
+
+        // This short, independent transaction completes before the body is read.
+        rateLimiter.consumeIngestion(endpoint.getId());
 
         String method = request.getMethod();
         if (method == null || method.length() > 16) {
@@ -131,7 +130,7 @@ public class WebhookIngestionService {
             return payload;
         } catch (IOException exception) {
             throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    HttpStatus.BAD_REQUEST,
                     "Não foi possível ler o corpo da requisição."
             );
         }
@@ -168,7 +167,7 @@ public class WebhookIngestionService {
                 continue;
             }
 
-            if (SENSITIVE_HEADERS.contains(normalizedName)) {
+            if (SENSITIVE_HEADER.matcher(normalizedName).find()) {
                 sensitive.put(name, List.copyOf(values));
                 List<String> markers = new ArrayList<>(values.size());
                 for (int index = 0; index < values.size(); index++) {

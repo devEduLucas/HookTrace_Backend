@@ -59,7 +59,7 @@ class AuthFlowTests {
                                 """.formatted(submittedEmail)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.expiresIn").value(3600))
+                .andExpect(jsonPath("$.expiresIn").value(900))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -107,6 +107,23 @@ class AuthFlowTests {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(longPassword))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldRejectOversizedLoginEmailAndRefreshToken() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"senha-segura"}
+                                """.formatted("a".repeat(255))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"refreshToken":"%s"}
+                                """.formatted("a".repeat(101))))
                 .andExpect(status().isBadRequest());
     }
 }

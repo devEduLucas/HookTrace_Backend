@@ -55,6 +55,10 @@ public class WebhookEndpoint {
         this.publicTokenHash = publicTokenHash.clone();
     }
 
+    public void changePublicTokenHash(byte[] publicTokenHash) {
+        this.publicTokenHash = publicTokenHash.clone();
+    }
+
     public void update(String name, String description, boolean active) {
         this.name = name;
         this.description = description;

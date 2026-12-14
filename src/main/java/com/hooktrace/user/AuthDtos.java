@@ -24,7 +24,7 @@ public final class AuthDtos {
     }
 
     public record LoginRequest(
-            @NotBlank String email,
+            @NotBlank @Size(max = 254) String email,
             @NotBlank String password
     ) {
         @AssertTrue(message = "a senha deve ter no máximo 72 bytes")
@@ -33,10 +33,10 @@ public final class AuthDtos {
         }
     }
 
-    public record RefreshRequest(@NotBlank String refreshToken) {
+    public record RefreshRequest(@NotBlank @Size(max = 100) String refreshToken) {
     }
 
-    public record LogoutRequest(@NotBlank String refreshToken) {
+    public record LogoutRequest(@NotBlank @Size(max = 100) String refreshToken) {
     }
 
     public record TokenResponse(

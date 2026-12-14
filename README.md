@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** o back-end inclui autenticação, recuperação de senha e gerenciamento de endpoints. A ingestão pública de Webhooks e a consulta paginada de eventos estão implementadas, com limite de payload e criptografia dos headers sensíveis. Replay e Dashboard ainda estão pendentes.
+> **Status atual:** além da autenticação, recuperação de senha, ingestão e inspeção de eventos, o backend aplica limites de abuso no cadastro e na ingestão, limita endpoints por usuário, permite rotacionar URLs de captura e excluir eventos. A expiração padrão do access JWT é de 15 minutos. Replay e Dashboard ainda estão pendentes.
 
 ---
 
@@ -71,7 +71,7 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 - E-mails normalizados para minúsculas e espaços externos removidos.
 - E-mail único, com resposta HTTP 409 quando já cadastrado.
 - Senhas armazenadas com BCrypt; mínimo de 8 caracteres e limite de 72 bytes UTF-8.
-- JWT assinado com HS256 e expiração configurável por `JWT_EXPIRATION` (padrão `PT1H`).
+- JWT assinado com HS256 e expiração configurável por `JWT_EXPIRATION` (padrão `PT15M`). O access token não é revogado imediatamente no logout ou na redefinição de senha; ele continua válido até expirar, por isso o padrão de 15 minutos reduz essa janela, mas não a elimina.
 - Refresh tokens opacos, aleatórios, armazenados somente como SHA-256 e com expiração configurável.
 - Reutilização de token de refresh já rotacionado revoga toda a família de sessão.
 - Cadastro, login, refresh, recuperação e health são públicos; demais rotas de API exigem JWT.
@@ -80,6 +80,8 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 ### 3.2. Proteções de autenticação
 
 - Tentativas de login limitadas por conta e por IP, com bloqueio temporário e HTTP 429.
+- Cadastro limitado por IP (padrão: 20 requisições por hora); ao exceder o limite, retorna HTTP 429.
+- O limite por conta é serializado para usuários existentes; o limite de IP pode sofrer ultrapassagem sob requisições concorrentes distribuídas entre contas diferentes (limitação conhecida).
 - O rate limiter persiste contadores no MySQL e guarda HMAC dos identificadores, sem e-mail/IP em claro.
 - Falhas de login para e-mail inexistente e senha incorreta retornam a mesma resposta.
 - Solicitação de recuperação retorna a mesma mensagem para contas existentes e inexistentes.
@@ -102,6 +104,8 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 - Gerar tokens públicos únicos e imprevisíveis; somente o hash SHA-256 é persistido.
 - Associar cada endpoint ao usuário proprietário.
 - O endpoint público só recebe chamadas enquanto estiver ativo; tokens desconhecidos e endpoints desativados retornam HTTP 404.
+- Cada usuário pode manter até 50 endpoints ativos ou inativos (configurável); ao exceder o limite, a API retorna HTTP 409.
+- A URL de captura pode ser rotacionada por `POST /api/v1/endpoints/{id}/rotate-token`. A nova URL é retornada uma única vez, o token anterior deixa de funcionar e os eventos já capturados são mantidos.
 
 ### 3.5. Eventos recebidos
 
@@ -117,7 +121,11 @@ Cada evento armazena:
 
 O limite padrão do corpo é 1 MiB (`INGESTION_MAX_BODY_BYTES`), configurável até o limite de armazenamento `MEDIUMBLOB` do MySQL. Corpos acima do limite são rejeitados com HTTP 413 e não geram eventos.
 
-Headers sensíveis — incluindo `Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key` e headers de assinatura de Webhook — são armazenados separadamente usando AES-256-GCM. A representação retornada pela API mostra o marcador `[ENCRYPTED]`, nunca os valores em texto puro.
+Headers sensíveis são identificados por trechos no nome (por exemplo, `auth`, `cookie`, `token`, `secret`, `signature`, `hmac`, `password` e `api-key`) e armazenados separadamente usando AES-256-GCM. Isso também cobre nomes específicos de provedores, como `X-Gitlab-Token`. A representação retornada pela API mostra o marcador `[ENCRYPTED]`, nunca os valores em texto puro.
+
+O limite de abuso padrão é de 120 requisições por minuto para cada endpoint de captura (`INGESTION_RATE_LIMIT_MAX_REQUESTS` e `INGESTION_RATE_LIMIT_WINDOW`). Ao exceder, a rota retorna HTTP 429 com `Retry-After`.
+
+Os parsers globais de multipart e de formulários PUT/PATCH/DELETE ficam desativados para que não consumam o corpo antes da ingestão. A rota de captura armazena o corpo bruto em bytes, inclusive quando o `Content-Type` é formulário ou multipart; ela não interpreta esses formatos. Os endpoints próprios do HookTrace continuam usando contratos JSON.
 
 ### 3.6. Inspeção e consulta
 
@@ -381,6 +389,7 @@ As rotas de autenticação, gerenciamento de endpoints, ingestão e consulta de 
 | GET | `/api/v1/endpoints` | Listar endpoints do usuário autenticado | Implementado |
 | GET | `/api/v1/endpoints/{id}` | Consultar endpoint próprio | Implementado |
 | PUT | `/api/v1/endpoints/{id}` | Atualizar nome, descrição e estado ativo | Implementado |
+| POST | `/api/v1/endpoints/{id}/rotate-token` | Invalidar a URL antiga e emitir uma nova URL de captura | Implementado |
 | DELETE | `/api/v1/endpoints/{id}` | Excluir endpoint próprio e seus dados associados | Implementado |
 
 ### Ingestão
@@ -397,6 +406,7 @@ A ingestão é pública no sentido de não exigir login do remetente. O token é
 |---|---|---|---|
 | GET | `/api/v1/endpoints/{id}/events?page=0&size=25` | Listar eventos do endpoint próprio com paginação | Implementado |
 | GET | `/api/v1/events/{id}` | Consultar detalhes de evento próprio | Implementado |
+| DELETE | `/api/v1/events/{id}` | Excluir evento próprio e suas tentativas associadas | Implementado |
 
 O corpo retornado no detalhe é Base64 (`payloadBase64`). Os valores de headers sensíveis nunca são incluídos na resposta.
 
@@ -435,6 +445,7 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 - Tratar headers, parâmetros e payloads como entrada não confiável.
 - Excluir headers hop-by-hop e criptografar valores sensíveis com AES-256-GCM; respostas de consulta mostram apenas `[ENCRYPTED]`.
 - Preservar a query string original sem decodificação ou reordenação.
+- A query string original é armazenada em texto puro; não envie credenciais, tokens ou segredos em parâmetros de URL. A criptografia de headers não protege valores colocados na URL.
 - Evitar registrar tokens, credenciais ou payloads em logs.
 - Configurar políticas de retenção e exclusão; elas ainda precisam ser implementadas.
 
@@ -479,14 +490,29 @@ Não confie em `X-Forwarded-For` sem controlar o proxy que o encaminha. A estrat
 - Nunca versionar segredos.
 - Manter respostas de erro sem stack traces ou informações internas em produção.
 
+### Limitações e decisões antes de produção
+
+- O bloqueio por conta pode ser provocado por terceiros que errem a senha repetidamente. Avalie CAPTCHA ou um limite que combine conta e IP para reduzir esse risco.
+- O cadastro retorna HTTP 409 quando o e-mail já existe, o que permite inferir se uma conta está cadastrada.
+- O rate limit de login por IP ainda pode ser ultrapassado por requisições paralelas contra contas diferentes.
+- Não há quota de eventos nem política de retenção para payloads/ciphertexts; o banco pode crescer indefinidamente.
+- Segredos enviados na query string permanecem em texto puro no banco.
+- Defina `INGESTION_ENCRYPTION_KEY` própria e mantenha-a estável com backup seguro. Trocar essa chave sem recriptografar os registros anteriores impede a leitura dos headers já armazenados.
+- Configure `DB_PASSWORD` com segredo de produção; os valores padrão no YAML e no `.env.example` são apenas para desenvolvimento local.
+- Configure limite de tamanho de requisição também no proxy de entrada, inclusive para as rotas JSON.
+- O repositório ainda não inclui Dependabot nem uma verificação automatizada de vulnerabilidades de dependências.
+- O access JWT permanece válido até expirar após logout ou redefinição de senha; a expiração de 15 minutos limita, mas não elimina, essa janela.
+- Replay ainda não existe. Sua implementação exige proteção SSRF na camada de backend, incluindo resolução DNS, endereços privados/reservados, redirecionamentos e timeouts.
+
 ### CORS e SMTP
 
 - Configure `CORS_ALLOWED_ORIGINS` com origens explícitas, separadas por vírgulas e sem caminhos.
 - Curingas são rejeitados; não use `*` em produção nem desenvolvimento.
 - Rotas autenticadas da API permitem credenciais e o header `Authorization`; a rota pública de ingestão usa uma política separada sem credenciais e sem permitir o header `Authorization`.
-- CORS não é mecanismo de autenticação; chamadas server-to-server não dependem dele.
+- CORS não é mecanismo de autenticação; chamadas server-to-server não dependem dele. Requisições de navegador que enviem `Origin` fora de `CORS_ALLOWED_ORIGINS` recebem HTTP 403; isso é uma política intencional da API.
 - O SMTP fica desativado por padrão (`MAIL_ENABLED=false`).
 - Para enviar e-mails, configure `MAIL_ENABLED=true`, host, porta, usuário, senha, remetente e `PASSWORD_RESET_URL`.
+- `MAIL_SMTP_STARTTLS=true` e `MAIL_SMTP_STARTTLS_REQUIRED=true` são os padrões. Quando o envio está habilitado, a conexão deve negociar STARTTLS; configure um servidor SMTP compatível. Não desative a exigência em produção.
 - O link de recuperação expira conforme `PASSWORD_RESET_TOKEN_EXPIRATION` (padrão `PT30M`).
 - Em produção, use HTTPS em `PASSWORD_RESET_URL` e SMTP autenticado com TLS.
 
@@ -574,11 +600,13 @@ A URL base usada para montar os endereços públicos de captura é configurada p
 
 O limite do corpo é configurado por `INGESTION_MAX_BODY_BYTES` (padrão `1048576`, ou 1 MiB). O valor deve estar entre 1 e 16777215 bytes.
 
+Limites adicionais: `REGISTER_IP_MAX_REQUESTS` e `REGISTER_IP_WINDOW` controlam o cadastro por IP (padrões 20 e `PT1H`); `INGESTION_RATE_LIMIT_MAX_REQUESTS` e `INGESTION_RATE_LIMIT_WINDOW` controlam a ingestão por endpoint (padrões 120 e `PT1M`); `ENDPOINTS_MAX_PER_USER` controla a quantidade máxima de endpoints por conta (padrão 50). O bloqueio da ingestão inclui `Retry-After`.
+
 Os headers sensíveis são protegidos com AES-256-GCM. Configure uma chave exclusiva por `INGESTION_ENCRYPTION_KEY` com pelo menos 32 bytes. Se ela não for definida, a aplicação deriva uma chave com finalidade específica a partir de `JWT_SECRET`. Em produção, prefira uma chave exclusiva, guarde-a em um gerenciador de segredos e mantenha um backup seguro: perder ou trocar a chave sem recriptografar os registros existentes impede a leitura dos headers já capturados.
 
-Os limites são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW`, `LOGIN_IP_BLOCK` e os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601.
+Os limites de login são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW` e `LOGIN_IP_BLOCK`; os limites de recuperação usam os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601. O consumo de cadastro e ingestão é serializado no MySQL por bucket HMAC; os horários e a expiração dos bloqueios são calculados com o relógio UTC do banco.
 
-Para ativar e-mail, configure `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS` e `PASSWORD_RESET_URL`. Em produção, use HTTPS. O link contém o token no fragmento `#token=...`; o front-end lê esse valor e envia-o a `POST /api/v1/auth/password/reset`.
+Para ativar e-mail, configure `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`, `MAIL_SMTP_STARTTLS_REQUIRED` e `PASSWORD_RESET_URL`. Em produção, use HTTPS. O link contém o token no fragmento `#token=...`; o front-end lê esse valor e envia-o a `POST /api/v1/auth/password/reset`.
 
 O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Spring Boot iniciado pela IDE.
 
@@ -587,6 +615,8 @@ O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Sp
 A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
 
 A migration `V1__create_core_tables.sql` cria as tabelas centrais; `V2__add_auth_security_tables.sql` adiciona as estruturas de autenticação; e `V3__prepare_webhook_event_ingestion.sql` adiciona a query string original e o ciphertext dos headers sensíveis aos eventos. Os domínios de usuário, endpoint e ingestão/consulta de eventos estão implementados. Replay ainda será desenvolvido.
+
+A limpeza agendada roda diariamente às 03:17 UTC e remove refresh tokens e tokens de redefinição vencidos, além de buckets de rate limit inativos há mais de sete dias. Ela não remove eventos, payloads nem tentativas de Replay.
 
 ---
 
@@ -608,6 +638,7 @@ HookTrace_Backend/
 │   │   │   │       └── ResourceNotFoundException.java
 │   │   │   ├── security/
 │   │   │   │   ├── AuthRateLimiter.java
+│   │   │   │   ├── ExpiredDataCleanup.java
 │   │   │   │   ├── CorsConfig.java
 │   │   │   │   ├── JwtTokenService.java
 │   │   │   │   ├── RefreshToken.java
@@ -650,13 +681,16 @@ HookTrace_Backend/
 │   │       ├── db/migration/V2__add_auth_security_tables.sql
 │   │       ├── db/migration/V3__prepare_webhook_event_ingestion.sql
 │   │       └── application.yaml
-│   └── test/java/com/hooktrace/
-│       ├── AuthFlowTests.java
-│       ├── AuthSecurityFeaturesTests.java
-│       ├── CorsConfigurationTests.java
-│       ├── HooktraceBackendApplicationTests.java
-│       ├── FlywayMigrationTests.java
-│       └── WebhookIngestionTests.java
+│   └── test/
+│       ├── java/com/hooktrace/
+│       │   ├── AuthFlowTests.java
+│       │   ├── AuthSecurityFeaturesTests.java
+│       │   ├── CorsConfigurationTests.java
+│       │   ├── HooktraceBackendApplicationTests.java
+│       │   ├── FlywayMigrationTests.java
+│       │   ├── WebhookIngestionTests.java
+│       │   └── HardeningTests.java
+│       └── resources/application.properties
 ├── .env.example
 ├── compose.yaml
 ├── mvnw
@@ -692,6 +726,8 @@ Os módulos `user`, `endpoint` e `webhook` possuem implementações funcionais. 
 - [x] Implementar solicitação e redefinição de senha com token de uso único.
 - [x] Testar isolamento entre usuários no gerenciamento de endpoints.
 - [x] Testar isolamento entre usuários na consulta de eventos.
+- [x] Limitar solicitações de cadastro por IP.
+- [x] Reduzir a validade padrão dos access JWTs para 15 minutos.
 
 ### Etapa 3 — Endpoints
 
@@ -699,6 +735,8 @@ Os módulos `user`, `endpoint` e `webhook` possuem implementações funcionais. 
 - [x] Gerar tokens públicos seguros e persistir somente o hash SHA-256.
 - [x] Implementar ativação e desativação.
 - [x] Implementar testes de autorização e propriedade.
+- [x] Limitar a quantidade de endpoints por usuário.
+- [x] Permitir rotação do token público sem excluir os eventos existentes.
 
 ### Etapa 4 — Ingestão
 
@@ -708,6 +746,7 @@ Os módulos `user`, `endpoint` e `webhook` possuem implementações funcionais. 
 - [x] Persistir eventos vinculados ao endpoint.
 - [x] Limitar o tamanho do corpo e criptografar headers sensíveis.
 - [x] Criar testes de integração para tokens inválidos, endpoints desativados, payload excessivo e persistência.
+- [x] Limitar a taxa de ingestão por endpoint e responder HTTP 429 ao exceder.
 
 ### Etapa 5 — Consulta e inspeção
 
@@ -716,6 +755,7 @@ Os módulos `user`, `endpoint` e `webhook` possuem implementações funcionais. 
 - [x] Implementar paginação com tamanho máximo.
 - [x] Garantir isolamento por proprietário nas consultas.
 - [ ] Adicionar filtros por método e período.
+- [x] Excluir eventos próprios, mantendo o isolamento por proprietário e removendo tentativas associadas por integridade referencial.
 
 ### Etapa 6 — Replay
 
