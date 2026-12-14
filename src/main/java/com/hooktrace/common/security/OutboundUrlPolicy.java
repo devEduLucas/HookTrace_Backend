@@ -141,13 +141,22 @@ public class OutboundUrlPolicy {
                 }
             }
             ipv4Mapped = ipv4Mapped && (bytes[10] & 0xff) == 0xff && (bytes[11] & 0xff) == 0xff;
+
+            // Only global-unicast 2000::/3 addresses are accepted. Explicitly
+            // exclude special-purpose, documentation, transition and 6to4
+            // ranges that can tunnel or encode an IPv4 destination.
+            boolean globalUnicast = (first & 0xe0) == 0x20;
+            boolean specialPurpose2001 = first == 0x20 && second == 0x01
+                    && ((bytes[2] & 0xfe) == 0);
+            boolean sixToFour = first == 0x20 && second == 0x02;
             boolean documentation = first == 0x20 && second == 0x01
                     && (bytes[2] & 0xff) == 0x0d && (bytes[3] & 0xff) == 0xb8;
-            boolean nat64 = first == 0x00 && (bytes[1] & 0xff) == 0x64
+            boolean nat64 = first == 0x00 && second == 0x64
                     && (bytes[2] & 0xff) == 0xff && (bytes[3] & 0xff) == 0x9b;
-            return (first & 0xfe) != 0xfc
-                    && !(first == 0xfe && (second & 0xc0) == 0x80)
-                    && first != 0xff
+
+            return globalUnicast
+                    && !specialPurpose2001
+                    && !sixToFour
                     && !documentation
                     && !nat64
                     && !ipv4Mapped;

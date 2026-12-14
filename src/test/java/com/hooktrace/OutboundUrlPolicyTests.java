@@ -15,6 +15,8 @@ class OutboundUrlPolicyTests {
         assertThrows(ResponseStatusException.class, () -> policy.validate("file:///etc/passwd"));
         assertThrows(ResponseStatusException.class, () -> policy.validate("http://localhost:8080/hook"));
         assertThrows(ResponseStatusException.class, () -> policy.validate("https://127.0.0.1/hook"));
+        assertThrows(ResponseStatusException.class, () -> policy.validate("https://[2002:7f00:1::1]/hook"));
+        assertThrows(ResponseStatusException.class, () -> policy.validate("https://[2001:2::1]/hook"));
         assertThrows(ResponseStatusException.class, () -> policy.validate("https://user:pass@example.com/hook"));
     }
 

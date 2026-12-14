@@ -159,7 +159,6 @@ A listagem aceita filtros opcionais por método HTTP (`httpMethod`) e período (
 - Processamento assíncrono.
 - Retentativas automáticas, com política e limites configuráveis.
 - Métricas e monitoramento operacional.
-- Políticas de retenção de eventos são aplicadas pelo backend (90 dias por padrão; configurável).
 
 ---
 
@@ -360,7 +359,7 @@ Regras de integridade:
 
 ---
 
-## 7. API — contratos implementados e planejados
+## 7. API — contratos disponíveis
 
 A referência completa com métodos, autenticação, payloads e exemplos de respostas está em [docs/API.md](docs/API.md).
 
@@ -369,7 +368,7 @@ As rotas abaixo descrevem os contratos ativos da API. Todas exigem JWT, exceto c
 
 ### Autenticação
 
-| Método | Rota proposta | Objetivo |
+| Método | Rota | Objetivo |
 |---|---|---|
 | POST | `/api/v1/auth/register` | Cadastrar usuário |
 | POST | `/api/v1/auth/login` | Autenticar usuário |
@@ -452,11 +451,11 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 - Preservar a query string original sem decodificação ou reordenação.
 - A query string original é armazenada em texto puro; não envie credenciais, tokens ou segredos em parâmetros de URL. A criptografia de headers não protege valores colocados na URL.
 - Evitar registrar tokens, credenciais ou payloads em logs.
-- Configurar políticas de retenção e exclusão; elas ainda precisam ser implementadas.
+- Definir políticas de retenção e exclusão; o backend aplica a retenção configurada por EVENT_RETENTION_DAYS (90 dias por padrão).
 
 ### Replay e proteção contra SSRF
 
-Replay cria um risco de **Server-Side Request Forgery (SSRF)**. A implementação aceita somente HTTP/HTTPS (HTTPS por padrão), rejeita credenciais embutidas na URL, `localhost`, hostnames locais, loopback, redes privadas, link-local, multicast, faixas reservadas e endereços de metadados quando resolvidos. A política de destino é verificada ao salvar e novamente antes do envio. Redirects e proxies do sistema são desativados; há timeout de conexão/chamada e corpo de resposta limitado.
+Replay cria um risco de **Server-Side Request Forgery (SSRF)**. A implementação aceita somente HTTP/HTTPS (HTTPS por padrão), rejeita credenciais embutidas na URL, `localhost`, hostnames locais, loopback, redes privadas, link-local, multicast, faixas reservadas, IPv6 de transição/6to4 e endereços de metadados quando resolvidos. A política de destino é verificada ao salvar e novamente antes do envio. Redirects e proxies do sistema são desativados; há timeout de conexão/chamada e corpo de resposta limitado.
 
 **Limitação que exige atenção:** a validação DNS e a resolução interna feita pelo `HttpClient` são etapas separadas, portanto ainda existe uma janela teórica de DNS rebinding. Em produção, aplique também firewall/egress policy para impedir conexões do serviço a redes privadas, link-local e metadados. Para instalações que precisem chamar hosts fixos, configure uma allowlist de destinos na infraestrutura. Não habilite `REPLAY_ALLOW_PRIVATE_ADDRESSES` em produção. Headers sensíveis capturados são descriptografados apenas em memória e encaminhados ao destino escolhido para reproduzir a chamada original; credenciais internas do HookTrace nunca são adicionadas.
 
@@ -699,7 +698,9 @@ HookTrace_Backend/
 │       │   ├── HooktraceBackendApplicationTests.java
 │       │   ├── FlywayMigrationTests.java
 │       │   ├── WebhookIngestionTests.java
-│       │   └── HardeningTests.java
+│       │   ├── HardeningTests.java
+│       │   ├── OutboundUrlPolicyTests.java
+│       │   └── ReplayDashboardTests.java
 │       └── resources/application.properties
 ├── .env.example
 ├── compose.yaml
@@ -716,12 +717,12 @@ Os módulos `user`, `endpoint`, `webhook`, `replay` e `dashboard` possuem implem
 
 ### Etapa 1 — Fundação e configuração
 
-- [ ] Validar compilação e execução com Java 21.
+- [x] Validar compilação e execução com Java 21.
 - [x] Definir configuração por ambiente.
 - [x] Configurar conexão com MySQL 8.
 - [x] Configurar Flyway e primeira migration com o schema inicial.
 - [x] Configurar tratamento global de erros.
-- [ ] Definir padrões de DTOs, validação e respostas HTTP.
+- [x] Definir padrões de DTOs, validação e respostas HTTP.
 - [x] Configurar pipeline de CI com MySQL 8.4 para executar build e testes.
 
 ### Etapa 2 — Usuários e segurança
