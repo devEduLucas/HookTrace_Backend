@@ -1,0 +1,206 @@
+package com.hooktrace.webhook;
+
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class WebhookEventRepository {
+
+    private static final TypeReference<Map<String, List<String>>> HEADERS_TYPE = new TypeReference<>() {};
+
+    private final JdbcTemplate jdbcTemplate;
+    private final JsonMapper jsonMapper;
+
+    public WebhookEventRepository(JdbcTemplate jdbcTemplate, JsonMapper jsonMapper) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.jsonMapper = jsonMapper;
+    }
+
+    public long save(NewWebhookEvent event) {
+        String headersJson = serializeHeaders(event.headers());
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+
+        jdbcTemplate.update(connection -> {
+            PreparedStatement statement = connection.prepareStatement("""
+                    INSERT INTO webhook_events (
+                        endpoint_id,
+                        http_method,
+                        headers,
+                        query_parameters,
+                        raw_query_string,
+                        sensitive_headers_ciphertext,
+                        payload,
+                        content_type,
+                        content_length,
+                        received_at
+                    )
+                    VALUES (?, ?, CAST(? AS JSON), NULL, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
+                    """, Statement.RETURN_GENERATED_KEYS);
+            statement.setLong(1, event.endpointId());
+            statement.setString(2, event.httpMethod());
+            statement.setString(3, headersJson);
+            statement.setString(4, event.rawQueryString());
+            statement.setBytes(5, event.sensitiveHeadersCiphertext());
+            statement.setBytes(6, event.payload());
+            statement.setString(7, event.contentType());
+            statement.setLong(8, event.contentLength());
+            return statement;
+        }, keyHolder);
+
+        Number generatedId = keyHolder.getKey();
+        if (generatedId == null) {
+            throw new IllegalStateException("O banco não retornou o ID do evento recebido.");
+        }
+        return generatedId.longValue();
+    }
+
+    public Instant findReceivedAt(long eventId) {
+        Timestamp timestamp = jdbcTemplate.queryForObject(
+                "SELECT received_at FROM webhook_events WHERE id = ?",
+                Timestamp.class,
+                eventId
+        );
+        if (timestamp == null) {
+            throw new IllegalStateException("O evento salvo não foi encontrado.");
+        }
+        return timestamp.toInstant();
+    }
+
+    public long countByEndpointAndOwner(long endpointId, long ownerId) {
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM webhook_events event
+                JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                WHERE endpoint.id = ? AND endpoint.user_id = ?
+                """, Long.class, endpointId, ownerId);
+        return count == null ? 0 : count;
+    }
+
+    public List<EventSummaryRow> findPageByEndpointAndOwner(
+            long endpointId,
+            long ownerId,
+            int limit,
+            long offset
+    ) {
+        return jdbcTemplate.query("""
+                SELECT event.id,
+                       event.endpoint_id,
+                       event.http_method,
+                       event.content_type,
+                       event.content_length,
+                       event.received_at
+                FROM webhook_events event
+                JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                WHERE endpoint.id = ? AND endpoint.user_id = ?
+                ORDER BY event.received_at DESC, event.id DESC
+                LIMIT ? OFFSET ?
+                """, SUMMARY_ROW_MAPPER, endpointId, ownerId, limit, offset);
+    }
+
+    public java.util.Optional<EventDetailRow> findByIdAndOwner(long eventId, long ownerId) {
+        List<EventDetailRow> rows = jdbcTemplate.query("""
+                SELECT event.id,
+                       event.endpoint_id,
+                       event.http_method,
+                       event.headers,
+                       event.raw_query_string,
+                       event.payload,
+                       event.content_type,
+                       event.content_length,
+                       event.received_at
+                FROM webhook_events event
+                JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                WHERE event.id = ? AND endpoint.user_id = ?
+                """, DETAIL_ROW_MAPPER, eventId, ownerId);
+        return rows.stream().findFirst();
+    }
+
+    private String serializeHeaders(Map<String, List<String>> headers) {
+        try {
+            return jsonMapper.writeValueAsString(headers);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Não foi possível serializar os headers recebidos.", exception);
+        }
+    }
+
+    private Map<String, List<String>> deserializeHeaders(String headersJson) {
+        if (headersJson == null || headersJson.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return jsonMapper.readValue(headersJson, HEADERS_TYPE);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Não foi possível ler os headers armazenados do evento.", exception);
+        }
+    }
+
+    private final RowMapper<EventSummaryRow> SUMMARY_ROW_MAPPER = (resultSet, rowNumber) ->
+            new EventSummaryRow(
+                    resultSet.getLong("id"),
+                    resultSet.getLong("endpoint_id"),
+                    resultSet.getString("http_method"),
+                    resultSet.getString("content_type"),
+                    resultSet.getLong("content_length"),
+                    resultSet.getTimestamp("received_at").toInstant()
+            );
+
+    private final RowMapper<EventDetailRow> DETAIL_ROW_MAPPER = (resultSet, rowNumber) ->
+            new EventDetailRow(
+                    resultSet.getLong("id"),
+                    resultSet.getLong("endpoint_id"),
+                    resultSet.getString("http_method"),
+                    deserializeHeaders(resultSet.getString("headers")),
+                    resultSet.getString("raw_query_string"),
+                    resultSet.getBytes("payload"),
+                    resultSet.getString("content_type"),
+                    resultSet.getLong("content_length"),
+                    resultSet.getTimestamp("received_at").toInstant()
+            );
+
+    public record NewWebhookEvent(
+            long endpointId,
+            String httpMethod,
+            Map<String, List<String>> headers,
+            String rawQueryString,
+            byte[] sensitiveHeadersCiphertext,
+            byte[] payload,
+            String contentType,
+            long contentLength
+    ) {
+    }
+
+    public record EventSummaryRow(
+            long id,
+            long endpointId,
+            String httpMethod,
+            String contentType,
+            long contentLength,
+            Instant receivedAt
+    ) {
+    }
+
+    public record EventDetailRow(
+            long id,
+            long endpointId,
+            String httpMethod,
+            Map<String, List<String>> headers,
+            String rawQueryString,
+            byte[] payload,
+            String contentType,
+            long contentLength,
+            Instant receivedAt
+    ) {
+    }
+}

@@ -14,6 +14,13 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 public class CorsConfig {
 
+    private static final List<String> API_METHODS = List.of(
+            "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
+    );
+    private static final List<String> INGESTION_METHODS = List.of(
+            "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
+    );
+
     @Bean
     CorsConfigurationSource corsConfigurationSource(
             @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
@@ -29,20 +36,28 @@ public class CorsConfig {
             throw new IllegalStateException("CORS_ALLOWED_ORIGINS deve informar pelo menos uma origem.");
         }
 
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(origins);
-        configuration.setAllowedMethods(List.of(
-                "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
-        ));
-        configuration.setAllowedHeaders(List.of(
+        CorsConfiguration apiConfiguration = new CorsConfiguration();
+        apiConfiguration.setAllowedOrigins(origins);
+        apiConfiguration.setAllowedMethods(API_METHODS);
+        apiConfiguration.setAllowedHeaders(List.of(
                 "Authorization", "Content-Type", "Accept", "X-Requested-With"
         ));
-        configuration.setExposedHeaders(List.of("Retry-After"));
-        configuration.setAllowCredentials(true);
-        configuration.setMaxAge(3600L);
+        apiConfiguration.setExposedHeaders(List.of("Retry-After"));
+        apiConfiguration.setAllowCredentials(true);
+        apiConfiguration.setMaxAge(3600L);
+
+        CorsConfiguration ingestionConfiguration = new CorsConfiguration();
+        ingestionConfiguration.setAllowedOrigins(origins);
+        ingestionConfiguration.setAllowedMethods(INGESTION_METHODS);
+        ingestionConfiguration.setAllowedHeaders(List.of(
+                "Content-Type", "Accept", "X-Requested-With"
+        ));
+        ingestionConfiguration.setAllowCredentials(false);
+        ingestionConfiguration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration("/api/v1/ingest/**", ingestionConfiguration);
+        source.registerCorsConfiguration("/**", apiConfiguration);
         return source;
     }
 
