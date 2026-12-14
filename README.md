@@ -357,7 +357,7 @@ Regras de integridade:
 
 ---
 
-## 7. API — contratos planejados
+## 7. API — contratos implementados e planejados
 
 As rotas de autenticação, gerenciamento de endpoints, ingestão e consulta de eventos listadas abaixo estão implementadas. As rotas de Replay e Dashboard permanecem planejadas.
 
@@ -385,8 +385,6 @@ As rotas de autenticação, gerenciamento de endpoints, ingestão e consulta de 
 
 ### Ingestão
 
-| Método | Rota proposta | Objetivo |
-|---|---|---|
 | Método | Rota | Objetivo | Status |
 |---|---|---|---|
 | Qualquer método HTTP suportado | `/api/v1/ingest/{publicToken}` | Receber e persistir um evento | Implementado |
