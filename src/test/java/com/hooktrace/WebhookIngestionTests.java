@@ -43,8 +43,11 @@ class WebhookIngestionTests {
         CaptureEndpoint endpoint = createEndpoint();
         byte[] payload = "{\"payment\":\"approved\"}".getBytes(StandardCharsets.UTF_8);
 
-        String response = mockMvc.perform(post("/api/v1/ingest/" + endpoint.publicToken()
-                        + "?reference=one%2Ftwo&tag=a&tag=b")
+        String response = mockMvc.perform(post("/api/v1/ingest/" + endpoint.publicToken())
+                        .with(request -> {
+                            request.setQueryString("reference=one%2Ftwo&tag=a&tag=b");
+                            return request;
+                        })
                         .header("Authorization", "Bearer incoming-secret")
                         .header("Cookie", "session=private-cookie")
                         .header("X-Api-Key", "private-api-key")
