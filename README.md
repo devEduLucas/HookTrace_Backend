@@ -362,6 +362,9 @@ Regras de integridade:
 
 ## 7. API — contratos implementados e planejados
 
+A referência completa com métodos, autenticação, payloads e exemplos de respostas está em [docs/API.md](docs/API.md).
+
+
 As rotas abaixo descrevem os contratos ativos da API. Todas exigem JWT, exceto cadastro, login, refresh, recuperação de senha, health e a rota pública de ingestão.
 
 ### Autenticação
@@ -618,6 +621,7 @@ A estrutura atual após a fundação é:
 ```text
 HookTrace_Backend/
 ├── .github/workflows/backend-ci.yml
+├── docs/API.md
 ├── .mvn/wrapper/
 ├── src/
 │   ├── main/

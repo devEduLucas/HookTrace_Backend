@@ -106,8 +106,8 @@ class ReplayDashboardTests {
             mockMvc.perform(get("/api/v1/endpoints/" + endpoint.id() + "/events")
                             .header("Authorization", "Bearer " + accessToken)
                             .param("httpMethod", "POST")
-                            .param("from", "2000-01-01T00:00:00Z")
-                            .param("to", "2100-01-01T00:00:00Z"))
+                            .param("from", java.time.Instant.now().minus(java.time.Duration.ofDays(30)).toString())
+                            .param("to", java.time.Instant.now().plusSeconds(60).toString()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalElements").value(1));
 
