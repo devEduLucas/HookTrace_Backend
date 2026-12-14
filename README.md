@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** o back-end inclui cadastro, login e JWT, rate limiting persistido no MySQL, refresh tokens rotativos, CORS configurável e recuperação de senha com tokens de uso único e envio SMTP opcional. O gerenciamento de endpoints de captura já está implementado. A ingestão de Webhooks, consulta de eventos e Replay ainda estão pendentes.
+> **Status atual:** o back-end inclui autenticação, recuperação de senha e gerenciamento de endpoints. A ingestão pública de Webhooks e a consulta paginada de eventos estão implementadas, com limite de payload e criptografia dos headers sensíveis. Replay e Dashboard ainda estão pendentes.
 
 ---
 
@@ -96,37 +96,41 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 - O front-end deve ler o token no fragmento da URL e enviá-lo no corpo da requisição de reset.
 - Em desenvolvimento, o envio fica desativado até configurar SMTP.
 
-### 3.2. Endpoints de captura
+### 3.4. Endpoints de captura
 
-- Criar, listar, consultar, ativar, desativar e excluir endpoints.
-- Gerar identificadores públicos únicos e imprevisíveis.
-- Receber diferentes métodos HTTP.
-- Permitir que sistemas externos enviem requisições sem possuir conta no HookTrace.
+- Criar, listar, consultar, ativar, desativar e excluir endpoints (implementado).
+- Gerar tokens públicos únicos e imprevisíveis; somente o hash SHA-256 é persistido.
 - Associar cada endpoint ao usuário proprietário.
+- O endpoint público só recebe chamadas enquanto estiver ativo; tokens desconhecidos e endpoints desativados retornam HTTP 404.
 
-### 3.3. Eventos recebidos
+### 3.5. Eventos recebidos
 
-Cada evento deverá preservar, conforme os limites e as políticas de segurança:
+A rota pública aceita métodos HTTP em `/api/v1/ingest/{publicToken}`. Ela não exige JWT porque é chamada diretamente pelos serviços externos.
 
-- Método HTTP.
-- Headers recebidos, com mascaramento de valores sensíveis.
-- Query parameters.
-- Corpo bruto da requisição e/ou representação adequada para visualização.
-- Content-Type.
-- Data e horário de recebimento.
-- Endpoint que recebeu a requisição.
+Cada evento armazena:
 
-O sistema não deve assumir que todo payload é JSON. O recebimento deve considerar outros tipos de conteúdo compatíveis e limites explícitos de tamanho.
+- Método HTTP, headers não sensíveis e Content-Type.
+- Query string original, preservada sem decodificar, reordenar ou normalizar seus parâmetros.
+- Corpo bruto em bytes, sem assumir que o payload é JSON.
+- Comprimento real do corpo e horário de recebimento.
+- Endpoint de captura que recebeu a requisição.
 
-### 3.4. Inspeção e consulta
+O limite padrão do corpo é 1 MiB (`INGESTION_MAX_BODY_BYTES`), configurável até o limite de armazenamento `MEDIUMBLOB` do MySQL. Corpos acima do limite são rejeitados com HTTP 413 e não geram eventos.
 
-- Listar e detalhar eventos.
-- Pesquisar e filtrar por endpoint, método, período e outros critérios úteis.
-- Implementar paginação.
-- Apresentar JSON de forma legível no painel.
+Headers sensíveis — incluindo `Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key` e headers de assinatura de Webhook — são armazenados separadamente usando AES-256-GCM. A representação retornada pela API mostra o marcador `[ENCRYPTED]`, nunca os valores em texto puro.
+
+### 3.6. Inspeção e consulta
+
+- Listar eventos do endpoint autenticado por `GET /api/v1/endpoints/{id}/events`.
+- Consultar um evento próprio por `GET /api/v1/events/{id}`.
+- Paginar com `page` (padrão 0) e `size` (padrão 25, máximo 100).
+- Retornar headers com valores sensíveis mascarados e o corpo em Base64 para preservar bytes arbitrários.
+- Restringir cada consulta ao proprietário do endpoint; IDs de outros usuários retornam HTTP 404.
 - Preservar o evento original durante toda a sua vida útil.
 
-### 3.5. Replay
+Filtros por método e período, além de uma apresentação específica de JSON, continuam no roadmap do painel e da API.
+
+### 3.7. Replay
 
 - Permitir que o usuário informe ou selecione um destino de sua propriedade.
 - Reenviar os dados capturados em uma nova requisição HTTP.
@@ -135,7 +139,7 @@ O sistema não deve assumir que todo payload é JSON. O recebimento deve conside
 - Manter o histórico de tentativas sem alterar o evento original.
 - Aplicar limites, timeouts e proteções contra abuso.
 
-### 3.6. Dashboard
+### 3.8. Dashboard
 
 Indicadores planejados:
 
@@ -146,7 +150,7 @@ Indicadores planejados:
 - Distribuição de eventos por período.
 - Resultados das tentativas de Replay.
 
-### 3.7. Evoluções futuras
+### 3.9. Evoluções futuras
 
 - Atualização do painel em tempo real.
 - Processamento assíncrono.
@@ -240,7 +244,7 @@ Cada domínio poderá conter, conforme a complexidade real:
 
 Não criar todas essas pastas mecanicamente para todos os módulos. A estrutura deve acompanhar as necessidades reais e evitar abstrações vazias.
 
-### Fluxo de ingestão planejado
+### Fluxo de ingestão implementado
 
 ```text
 Sistema externo
@@ -321,9 +325,9 @@ Representa uma requisição recebida.
 - Identificador.
 - Endpoint de origem.
 - Método HTTP.
-- Headers com proteção para dados sensíveis.
-- Query parameters.
-- Payload.
+- Headers não sensíveis em JSON e headers sensíveis criptografados com AES-256-GCM.
+- Query string original preservada sem normalização.
+- Payload bruto em bytes, limitado por configuração.
 - Content-Type.
 - Data e horário de recebimento.
 
@@ -353,9 +357,9 @@ Regras de integridade:
 
 ---
 
-## 7. API — contratos planejados
+## 7. API — contratos implementados e planejados
 
-As rotas de gerenciamento de endpoints já estão implementadas. As demais rotas representam os contratos planejados e serão entregues nas próximas etapas.
+As rotas de autenticação, gerenciamento de endpoints, ingestão e consulta de eventos listadas abaixo estão implementadas. As rotas de Replay e Dashboard permanecem planejadas.
 
 ### Autenticação
 
@@ -381,18 +385,25 @@ As rotas de gerenciamento de endpoints já estão implementadas. As demais rotas
 
 ### Ingestão
 
+| Método | Rota | Objetivo | Status |
+|---|---|---|---|
+| Qualquer método HTTP suportado | `/api/v1/ingest/{publicToken}` | Receber e persistir um evento | Implementado |
+
+A ingestão é pública no sentido de não exigir login do remetente. O token é validado por hash, o endpoint precisa estar ativo e o corpo é limitado por configuração. O sucesso retorna HTTP 202 com `eventId`, `receivedAt` e `contentLength`.
+
+### Eventos
+
+| Método | Rota | Objetivo | Status |
+|---|---|---|---|
+| GET | `/api/v1/endpoints/{id}/events?page=0&size=25` | Listar eventos do endpoint próprio com paginação | Implementado |
+| GET | `/api/v1/events/{id}` | Consultar detalhes de evento próprio | Implementado |
+
+O corpo retornado no detalhe é Base64 (`payloadBase64`). Os valores de headers sensíveis nunca são incluídos na resposta.
+
+### Replay (planejado)
+
 | Método | Rota proposta | Objetivo |
 |---|---|---|
-| Qualquer método HTTP permitido | `/api/v1/ingest/{publicToken}` | Receber requisição externa |
-
-A rota de ingestão é pública no sentido de não exigir login do remetente, mas precisa validar o token do endpoint, limites de requisição e políticas de abuso.
-
-### Eventos e Replay
-
-| Método | Rota proposta | Objetivo |
-|---|---|---|
-| GET | `/api/v1/endpoints/{id}/events` | Listar eventos |
-| GET | `/api/v1/events/{id}` | Consultar evento |
 | POST | `/api/v1/events/{id}/replay` | Solicitar Replay |
 | GET | `/api/v1/events/{id}/replays` | Consultar tentativas |
 
@@ -419,12 +430,13 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 
 ### Ingestão pública
 
-- Utilizar tokens públicos de alta entropia, não IDs sequenciais.
-- Aplicar limite de tamanho de corpo e quantidade de requisições.
+- Utilizar tokens públicos de alta entropia, não IDs sequenciais; somente o hash SHA-256 é armazenado.
+- Aplicar limite de corpo (padrão 1 MiB) e rejeitar payload excessivo antes de persistir.
 - Tratar headers, parâmetros e payloads como entrada não confiável.
-- Mascarar headers como `Authorization`, `Cookie`, `Set-Cookie` e outros valores sensíveis.
-- Evitar registrar tokens, credenciais ou dados pessoais desnecessários em logs.
-- Configurar políticas de retenção e exclusão.
+- Excluir headers hop-by-hop e criptografar valores sensíveis com AES-256-GCM; respostas de consulta mostram apenas `[ENCRYPTED]`.
+- Preservar a query string original sem decodificação ou reordenação.
+- Evitar registrar tokens, credenciais ou payloads em logs.
+- Configurar políticas de retenção e exclusão; elas ainda precisam ser implementadas.
 
 ### Replay e proteção contra SSRF
 
@@ -471,6 +483,8 @@ Não confie em `X-Forwarded-For` sem controlar o proxy que o encaminha. A estrat
 
 - Configure `CORS_ALLOWED_ORIGINS` com origens explícitas, separadas por vírgulas e sem caminhos.
 - Curingas são rejeitados; não use `*` em produção nem desenvolvimento.
+- Rotas autenticadas da API permitem credenciais e o header `Authorization`; a rota pública de ingestão usa uma política separada sem credenciais e sem permitir o header `Authorization`.
+- CORS não é mecanismo de autenticação; chamadas server-to-server não dependem dele.
 - O SMTP fica desativado por padrão (`MAIL_ENABLED=false`).
 - Para enviar e-mails, configure `MAIL_ENABLED=true`, host, porta, usuário, senha, remetente e `PASSWORD_RESET_URL`.
 - O link de recuperação expira conforme `PASSWORD_RESET_TOKEN_EXPIRATION` (padrão `PT30M`).
@@ -556,7 +570,11 @@ export JWT_SECRET="$(openssl rand -base64 48)"
 
 Configure `CORS_ALLOWED_ORIGINS` com origens completas e separadas por vírgulas, por exemplo `https://app.exemplo.com,https://admin.exemplo.com`. O valor não aceita curingas nem caminhos.
 
-A URL base usada para montar os endereços públicos de captura é configurada pela variável de ambiente `APP_INGEST_BASE_URL` (propriedade `app.ingest.base-url`). O padrão local é `http://localhost:8080/api/v1/ingest`. Em produção, configure a URL pública HTTPS da API.
+A URL base usada para montar os endereços públicos de captura é configurada por `APP_INGEST_BASE_URL` (`app.ingest.base-url`). O padrão local é `http://localhost:8080/api/v1/ingest`; em produção, configure a URL pública HTTPS da API.
+
+O limite do corpo é configurado por `INGESTION_MAX_BODY_BYTES` (padrão `1048576`, ou 1 MiB). O valor deve estar entre 1 e 16777215 bytes.
+
+Os headers sensíveis são protegidos com AES-256-GCM. Configure uma chave exclusiva por `INGESTION_ENCRYPTION_KEY` com pelo menos 32 bytes. Se ela não for definida, a aplicação deriva uma chave com finalidade específica a partir de `JWT_SECRET`. Em produção, prefira uma chave exclusiva, guarde-a em um gerenciador de segredos e mantenha um backup seguro: perder ou trocar a chave sem recriptografar os registros existentes impede a leitura dos headers já capturados.
 
 Os limites são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW`, `LOGIN_IP_BLOCK` e os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601.
 
@@ -568,7 +586,7 @@ O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Sp
 
 A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
 
-A migration `V1__create_core_tables.sql` cria as tabelas `users`, `webhook_endpoints`, `webhook_events` e `replay_attempts`. As entidades e os casos de uso de usuários e gerenciamento de endpoints estão implementados. Os domínios de eventos e Replay ainda serão desenvolvidos.
+A migration `V1__create_core_tables.sql` cria as tabelas centrais; `V2__add_auth_security_tables.sql` adiciona as estruturas de autenticação; e `V3__prepare_webhook_event_ingestion.sql` adiciona a query string original e o ciphertext dos headers sensíveis aos eventos. Os domínios de usuário, endpoint e ingestão/consulta de eventos estão implementados. Replay ainda será desenvolvido.
 
 ---
 
@@ -603,6 +621,14 @@ HookTrace_Backend/
 │   │   │   │   ├── WebhookEndpointController.java
 │   │   │   │   ├── WebhookEndpointRepository.java
 │   │   │   │   └── WebhookEndpointService.java
+│   │   │   ├── webhook/
+│   │   │   │   ├── SensitiveHeaderEncryptionService.java
+│   │   │   │   ├── WebhookEventController.java
+│   │   │   │   ├── WebhookEventDtos.java
+│   │   │   │   ├── WebhookEventRepository.java
+│   │   │   │   ├── WebhookEventService.java
+│   │   │   │   ├── WebhookIngestionController.java
+│   │   │   │   └── WebhookIngestionService.java
 │   │   │   ├── user/
 │   │   │   │   ├── AuthController.java
 │   │   │   │   ├── AuthDtos.java
@@ -622,13 +648,15 @@ HookTrace_Backend/
 │   │   └── resources/
 │   │       ├── db/migration/V1__create_core_tables.sql
 │   │       ├── db/migration/V2__add_auth_security_tables.sql
+│   │       ├── db/migration/V3__prepare_webhook_event_ingestion.sql
 │   │       └── application.yaml
 │   └── test/java/com/hooktrace/
 │       ├── AuthFlowTests.java
 │       ├── AuthSecurityFeaturesTests.java
 │       ├── CorsConfigurationTests.java
 │       ├── HooktraceBackendApplicationTests.java
-│       └── FlywayMigrationTests.java
+│       ├── FlywayMigrationTests.java
+│       └── WebhookIngestionTests.java
 ├── .env.example
 ├── compose.yaml
 ├── mvnw
@@ -636,7 +664,7 @@ HookTrace_Backend/
 └── pom.xml
 ```
 
-Os módulos `user` e `endpoint` já possuem suas primeiras implementações. Os módulos `webhook`, `replay` e `dashboard` serão criados junto com os respectivos casos de uso, evitando diretórios e classes vazias.
+Os módulos `user`, `endpoint` e `webhook` possuem implementações funcionais. Os módulos `replay` e `dashboard` serão criados junto com seus respectivos casos de uso, evitando diretórios e classes vazias.
 
 ---
 
@@ -663,7 +691,7 @@ Os módulos `user` e `endpoint` já possuem suas primeiras implementações. Os 
 - [x] Configurar CORS por origens explícitas.
 - [x] Implementar solicitação e redefinição de senha com token de uso único.
 - [x] Testar isolamento entre usuários no gerenciamento de endpoints.
-- [ ] Testar isolamento entre usuários na consulta de eventos quando esse domínio for implementado.
+- [x] Testar isolamento entre usuários na consulta de eventos.
 
 ### Etapa 3 — Endpoints
 
@@ -674,19 +702,20 @@ Os módulos `user` e `endpoint` já possuem suas primeiras implementações. Os 
 
 ### Etapa 4 — Ingestão
 
-- [ ] Criar rota pública de ingestão.
-- [ ] Receber métodos HTTP permitidos.
-- [ ] Capturar headers, query parameters e payload.
-- [ ] Persistir eventos.
-- [ ] Implementar limites e mascaramento de dados sensíveis.
-- [ ] Criar testes de integração.
+- [x] Criar rota pública de ingestão.
+- [x] Receber diferentes métodos HTTP sem exigir autenticação do remetente.
+- [x] Capturar headers, query string original e payload bruto.
+- [x] Persistir eventos vinculados ao endpoint.
+- [x] Limitar o tamanho do corpo e criptografar headers sensíveis.
+- [x] Criar testes de integração para tokens inválidos, endpoints desativados, payload excessivo e persistência.
 
 ### Etapa 5 — Consulta e inspeção
 
-- [ ] Listar eventos por endpoint.
-- [ ] Consultar detalhes.
-- [ ] Implementar filtros e paginação.
-- [ ] Garantir isolamento e desempenho das consultas.
+- [x] Listar eventos por endpoint.
+- [x] Consultar detalhes de um evento.
+- [x] Implementar paginação com tamanho máximo.
+- [x] Garantir isolamento por proprietário nas consultas.
+- [ ] Adicionar filtros por método e período.
 
 ### Etapa 6 — Replay
 

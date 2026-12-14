@@ -36,4 +36,25 @@ class CorsConfigurationTests {
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
+
+    @Test
+    void shouldAllowPublicIngestionPreflightWithoutCredentials() throws Exception {
+        mockMvc.perform(options("/api/v1/ingest/" + "A".repeat(43))
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+    }
+
+    @Test
+    void shouldRejectAuthorizationHeaderOnPublicIngestionPreflight() throws Exception {
+        mockMvc.perform(options("/api/v1/ingest/" + "A".repeat(43))
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
 }

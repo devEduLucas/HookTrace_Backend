@@ -1,5 +1,6 @@
 package com.hooktrace;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -40,5 +41,20 @@ class FlywayMigrationTests {
                 existingTables.containsAll(REQUIRED_TABLES),
                 () -> "Flyway did not create all required tables. Existing tables: " + existingTables
         );
+    }
+
+    @Test
+    void shouldAddRawQueryAndEncryptedHeadersColumnsToWebhookEvents() {
+        Integer columnCount = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM information_schema.columns
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'webhook_events'
+                  AND column_name IN ('raw_query_string', 'sensitive_headers_ciphertext')
+                """,
+                Integer.class
+        );
+        assertEquals(2, columnCount);
     }
 }
