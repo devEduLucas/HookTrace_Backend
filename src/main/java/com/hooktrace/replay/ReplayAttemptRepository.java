@@ -89,7 +89,7 @@ public class ReplayAttemptRepository {
         return count == null ? 0 : count;
     }
 
-    public List<ReplayAttemptRow> findPageByEventAndOwner(
+    public List<ReplayAttemptSummaryRow> findPageByEventAndOwner(
             long eventId,
             long ownerId,
             int limit,
@@ -100,13 +100,11 @@ public class ReplayAttemptRepository {
                        attempt.event_id,
                        attempt.destination_url,
                        attempt.response_status,
-                       attempt.response_headers,
-                       attempt.response_body,
+                       COALESCE(OCTET_LENGTH(attempt.response_body), 0) AS response_body_length,
                        attempt.response_body_truncated,
                        attempt.duration_ms,
                        attempt.successful,
                        attempt.error_code,
-                       attempt.error_message,
                        attempt.attempted_at
                   FROM replay_attempts attempt
                   JOIN webhook_events event ON event.id = attempt.event_id
@@ -114,7 +112,7 @@ public class ReplayAttemptRepository {
                  WHERE event.id = ? AND endpoint.user_id = ?
                  ORDER BY attempt.attempted_at DESC, attempt.id DESC
                  LIMIT ? OFFSET ?
-                """, ROW_MAPPER, eventId, ownerId, limit, offset);
+                """, SUMMARY_ROW_MAPPER, eventId, ownerId, limit, offset);
     }
 
     public Optional<ReplayAttemptRow> findByIdAndOwner(long attemptId, long ownerId) {
@@ -158,6 +156,23 @@ public class ReplayAttemptRepository {
         }
     }
 
+    private final RowMapper<ReplayAttemptSummaryRow> SUMMARY_ROW_MAPPER = (resultSet, rowNumber) -> {
+        int status = resultSet.getInt("response_status");
+        Integer responseStatus = resultSet.wasNull() ? null : status;
+        return new ReplayAttemptSummaryRow(
+                resultSet.getLong("id"),
+                resultSet.getLong("event_id"),
+                resultSet.getString("destination_url"),
+                responseStatus,
+                resultSet.getInt("response_body_length"),
+                resultSet.getBoolean("response_body_truncated"),
+                resultSet.getLong("duration_ms"),
+                resultSet.getBoolean("successful"),
+                resultSet.getString("error_code"),
+                resultSet.getTimestamp("attempted_at").toInstant()
+        );
+    };
+
     private final RowMapper<ReplayAttemptRow> ROW_MAPPER = (resultSet, rowNumber) -> {
         int status = resultSet.getInt("response_status");
         Integer responseStatus = resultSet.wasNull() ? null : status;
@@ -190,6 +205,20 @@ public class ReplayAttemptRepository {
             boolean successful,
             String errorCode,
             String errorMessage
+    ) {
+    }
+
+    public record ReplayAttemptSummaryRow(
+            long id,
+            long eventId,
+            String destinationUrl,
+            Integer responseStatus,
+            int responseBodyLength,
+            boolean responseBodyTruncated,
+            long durationMs,
+            boolean successful,
+            String errorCode,
+            Instant attemptedAt
     ) {
     }
 

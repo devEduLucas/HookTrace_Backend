@@ -95,7 +95,9 @@ class ReplayDashboardTests {
                             .header("Authorization", "Bearer " + accessToken))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalElements").value(1))
-                    .andExpect(jsonPath("$.content[0].id").value(attemptId));
+                    .andExpect(jsonPath("$.content[0].id").value(attemptId))
+                    .andExpect(jsonPath("$.content[0].responseBodyLength").value(9))
+                    .andExpect(jsonPath("$.content[0].responseBodyTruncated").value(false));
 
             mockMvc.perform(get("/api/v1/replays/" + attemptId)
                             .header("Authorization", "Bearer " + accessToken))

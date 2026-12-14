@@ -61,13 +61,13 @@ public final class ReplayDtos {
             String errorCode,
             Instant attemptedAt
     ) {
-        static ReplayAttemptSummaryResponse from(ReplayAttemptRepository.ReplayAttemptRow row) {
+        static ReplayAttemptSummaryResponse from(ReplayAttemptRepository.ReplayAttemptSummaryRow row) {
             return new ReplayAttemptSummaryResponse(
                     row.id(),
                     row.eventId(),
                     row.destinationUrl(),
                     row.responseStatus(),
-                    row.responseBody() == null ? 0 : row.responseBody().length,
+                    row.responseBodyLength(),
                     row.responseBodyTruncated(),
                     row.durationMs(),
                     row.successful(),
