@@ -111,7 +111,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             Exception exception,
             HttpServletRequest request
     ) {
-        LOGGER.error("Unexpected error while processing request {}", request.getRequestURI(), exception);
+        // Capture tokens are credentials; do not put them in application logs.
+        String safePath = request.getRequestURI()
+                .replaceAll("(/api/v1/ingest/)[^/]+", "$1[redacted]");
+        LOGGER.error("Unexpected error while processing request {}", safePath, exception);
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Ocorreu um erro interno. Tente novamente mais tarde.",

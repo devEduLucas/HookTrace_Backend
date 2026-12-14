@@ -3,7 +3,6 @@ package com.hooktrace.security;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HexFormat;
 
 import javax.crypto.Mac;
@@ -13,6 +12,7 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * MySQL-backed limiter shared by application instances.
@@ -78,6 +78,14 @@ public class AuthRateLimiter {
     private Duration resetIpWindow;
     @Value("${app.security.password-reset.ip.block:PT1H}")
     private Duration resetIpBlock;
+    @Value("${app.security.register.ip.max-requests:20}")
+    private int registerIpMaxRequests;
+    @Value("${app.security.register.ip.window:PT1H}")
+    private Duration registerIpWindow;
+    @Value("${app.ingest.rate-limit.max-requests:120}")
+    private int ingestMaxRequests;
+    @Value("${app.ingest.rate-limit.window:PT1M}")
+    private Duration ingestWindow;
 
     public AuthRateLimiter(
             JdbcTemplate jdbcTemplate,
@@ -94,6 +102,32 @@ public class AuthRateLimiter {
         validateLimit("PASSWORD_RESET_ACCOUNT_MAX_REQUESTS",
                 resetAccountMaxRequests, resetAccountWindow, resetAccountBlock);
         validateLimit("PASSWORD_RESET_IP_MAX_REQUESTS", resetIpMaxRequests, resetIpWindow, resetIpBlock);
+        validateLimit("REGISTER_IP_MAX_REQUESTS", registerIpMaxRequests, registerIpWindow, registerIpWindow);
+        validateLimit("INGESTION_RATE_LIMIT_MAX_REQUESTS", ingestMaxRequests, ingestWindow, ingestWindow);
+    }
+
+    /**
+     * The whole check/increment/check sequence is serialized by the MySQL row
+     * lock acquired by the upsert. The extra threshold slot means exactly the
+     * configured number of requests are accepted; the next one receives 429.
+     * noRollbackFor preserves the counter and its block when 429 is returned.
+     */
+    @Transactional(noRollbackFor = RateLimitExceededException.class)
+    public void consumeRegistration(String ipAddress) {
+        consume("register-ip", safeIp(ipAddress), registerIpMaxRequests, registerIpWindow);
+    }
+
+    @Transactional(noRollbackFor = RateLimitExceededException.class)
+    public void consumeIngestion(long endpointId) {
+        consume("ingest-endpoint", Long.toString(endpointId), ingestMaxRequests, ingestWindow);
+    }
+
+    private void consume(String scope, String identifier, int maxRequests, Duration window) {
+        ensureAllowed(scope, identifier);
+        increment(scope, identifier, Math.addExact(maxRequests, 1), window, window);
+        // Re-check after the serialized upsert. This prevents parallel requests
+        // that all passed the first check from exceeding the configured quota.
+        ensureAllowed(scope, identifier);
     }
 
     public void ensureLoginAllowed(String normalizedEmail, String ipAddress) {
@@ -126,19 +160,19 @@ public class AuthRateLimiter {
     }
 
     private void ensureAllowed(String scope, String identifier) {
-        Instant blockedUntil = jdbcTemplate.query(
-                "SELECT blocked_until FROM auth_rate_limits WHERE bucket_hash = ?",
-                resultSet -> {
-                    if (!resultSet.next()) return null;
-                    java.sql.Timestamp timestamp = resultSet.getTimestamp("blocked_until");
-                    return timestamp == null ? null : timestamp.toInstant();
-                },
+        Long secondsLeft = jdbcTemplate.query(
+                """
+                SELECT GREATEST(1, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(6), blocked_until))
+                  FROM auth_rate_limits
+                 WHERE bucket_hash = ?
+                   AND blocked_until > UTC_TIMESTAMP(6)
+                """,
+                resultSet -> resultSet.next() ? resultSet.getLong(1) : null,
                 bucketHash(scope, identifier)
         );
 
-        if (blockedUntil != null && blockedUntil.isAfter(Instant.now())) {
-            long seconds = Math.max(1, Duration.between(Instant.now(), blockedUntil).toSeconds());
-            throw new RateLimitExceededException(seconds);
+        if (secondsLeft != null) {
+            throw new RateLimitExceededException(secondsLeft);
         }
     }
 
@@ -194,10 +228,11 @@ public class AuthRateLimiter {
             throw new IllegalStateException(name + " e as durações de rate limit devem ser positivas (>= 1s).");
         }
         try {
+            Math.addExact(attempts, 1);
             Math.toIntExact(window.toSeconds());
             Math.toIntExact(block.toSeconds());
         } catch (ArithmeticException exception) {
-            throw new IllegalStateException(name + " possui uma duração acima do limite suportado.", exception);
+            throw new IllegalStateException(name + " possui um limite ou duração acima do suportado.", exception);
         }
     }
 

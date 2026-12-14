@@ -17,6 +17,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -45,7 +46,8 @@ public class AuthService {
         this.timingSafeDummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    public UserResponse register(RegisterRequest request) {
+    public UserResponse register(RegisterRequest request, String clientIp) {
+        rateLimiter.consumeRegistration(clientIp);
         User user = new User(
                 request.name().trim(),
                 normalize(request.email()),
@@ -63,7 +65,7 @@ public class AuthService {
      * Locks the account row before checking the password and issuing a session.
      * Failed-login counters must commit even though the API returns HTTP 401.
      */
-    @Transactional(noRollbackFor = ResponseStatusException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ResponseStatusException.class)
     public TokenResponse login(LoginRequest request, String clientIp) {
         String email = normalize(request.email());
         rateLimiter.ensureLoginAllowed(email, clientIp);
@@ -73,6 +75,9 @@ public class AuthService {
         Optional<User> user = users.findIdByEmail(email)
                 .flatMap(users::findByIdForUpdate)
                 .filter(found -> found.getEmail().equals(email));
+        // Re-check while holding the account lock so concurrent attempts observe committed failures.
+        rateLimiter.ensureLoginAllowed(email, clientIp);
+
         String passwordHash = user.map(User::getPasswordHash).orElse(timingSafeDummyHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
 
@@ -81,8 +86,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos.");
         }
 
-        // A valid login clears this account's failures, but must not forgive failures from this IP
-        // against other accounts.
+        // A valid login clears only this account's failures, not failures from other accounts at this IP.
         rateLimiter.clearLoginAccountFailures(email);
         return issueTokenPair(user.get().getId(), refreshTokenService.issue(user.get()));
     }

@@ -40,6 +40,11 @@ public class WebhookEndpointController {
         return endpointService.update(userId(jwt), id, request);
     }
 
+    @PostMapping("/{id}/rotate-token")
+    public CreatedEndpointResponse rotateToken(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return endpointService.rotateToken(userId(jwt), id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {

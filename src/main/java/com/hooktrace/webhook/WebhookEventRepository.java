@@ -127,6 +127,16 @@ public class WebhookEventRepository {
         return rows.stream().findFirst();
     }
 
+    public int deleteByIdAndOwner(long eventId, long ownerId) {
+        return jdbcTemplate.update("""
+                DELETE FROM webhook_events
+                WHERE id = ?
+                  AND endpoint_id IN (
+                      SELECT id FROM webhook_endpoints WHERE user_id = ?
+                  )
+                """, eventId, ownerId);
+    }
+
     private String serializeHeaders(Map<String, List<String>> headers) {
         try {
             return jsonMapper.writeValueAsString(headers);

@@ -79,4 +79,11 @@ public class WebhookEventService {
                 event.receivedAt()
         );
     }
+
+    @Transactional
+    public void delete(long userId, long eventId) {
+        if (events.deleteByIdAndOwner(eventId, userId) == 0) {
+            throw new ResourceNotFoundException("Evento não encontrado.");
+        }
+    }
 }

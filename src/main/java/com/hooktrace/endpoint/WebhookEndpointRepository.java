@@ -8,5 +8,6 @@ public interface WebhookEndpointRepository extends JpaRepository<WebhookEndpoint
     List<WebhookEndpoint> findAllByUser_IdOrderByCreatedAtDesc(Long userId);
     Optional<WebhookEndpoint> findByIdAndUser_Id(Long id, Long userId);
     boolean existsByIdAndUser_Id(Long id, Long userId);
+    long countByUser_Id(Long userId);
     Optional<WebhookEndpoint> findByPublicTokenHashAndActiveTrue(byte[] publicTokenHash);
 }
