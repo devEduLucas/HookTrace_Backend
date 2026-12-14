@@ -40,6 +40,17 @@ public class WebhookEndpointController {
         return endpointService.update(userId(jwt), id, request);
     }
 
+    @PutMapping("/{id}/destination")
+    public EndpointResponse setDestination(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+            @Valid @RequestBody SetDestinationRequest request) {
+        return endpointService.setDestination(userId(jwt), id, request.destinationUrl());
+    }
+
+    @DeleteMapping("/{id}/destination")
+    public EndpointResponse clearDestination(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return endpointService.clearDestination(userId(jwt), id);
+    }
+
     @PostMapping("/{id}/rotate-token")
     public CreatedEndpointResponse rotateToken(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         return endpointService.rotateToken(userId(jwt), id);

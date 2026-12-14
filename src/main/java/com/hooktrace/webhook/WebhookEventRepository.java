@@ -4,6 +4,8 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -78,22 +80,39 @@ public class WebhookEventRepository {
         return timestamp.toInstant();
     }
 
-    public long countByEndpointAndOwner(long endpointId, long ownerId) {
+    public long countByEndpointAndOwner(
+            long endpointId,
+            long ownerId,
+            String httpMethod,
+            Instant from,
+            Instant to
+    ) {
+        SqlFilter filter = buildFilter(httpMethod, from, to);
+        List<Object> parameters = baseParameters(endpointId, ownerId);
+        parameters.addAll(filter.parameters());
         Long count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
-                FROM webhook_events event
-                JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
-                WHERE endpoint.id = ? AND endpoint.user_id = ?
-                """, Long.class, endpointId, ownerId);
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE endpoint.id = ? AND endpoint.user_id = ?
+                """ + filter.sql(), Long.class, parameters.toArray());
         return count == null ? 0 : count;
     }
 
     public List<EventSummaryRow> findPageByEndpointAndOwner(
             long endpointId,
             long ownerId,
+            String httpMethod,
+            Instant from,
+            Instant to,
             int limit,
             long offset
     ) {
+        SqlFilter filter = buildFilter(httpMethod, from, to);
+        List<Object> parameters = baseParameters(endpointId, ownerId);
+        parameters.addAll(filter.parameters());
+        parameters.add(limit);
+        parameters.add(offset);
         return jdbcTemplate.query("""
                 SELECT event.id,
                        event.endpoint_id,
@@ -101,12 +120,41 @@ public class WebhookEventRepository {
                        event.content_type,
                        event.content_length,
                        event.received_at
-                FROM webhook_events event
-                JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
-                WHERE endpoint.id = ? AND endpoint.user_id = ?
-                ORDER BY event.received_at DESC, event.id DESC
-                LIMIT ? OFFSET ?
-                """, SUMMARY_ROW_MAPPER, endpointId, ownerId, limit, offset);
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE endpoint.id = ? AND endpoint.user_id = ?
+                """ + filter.sql() + """
+                 ORDER BY event.received_at DESC, event.id DESC
+                 LIMIT ? OFFSET ?
+                """, SUMMARY_ROW_MAPPER, parameters.toArray());
+    }
+
+    private static SqlFilter buildFilter(String httpMethod, Instant from, Instant to) {
+        StringBuilder sql = new StringBuilder();
+        List<Object> parameters = new ArrayList<>();
+        if (httpMethod != null) {
+            sql.append(" AND event.http_method = ?");
+            parameters.add(httpMethod);
+        }
+        if (from != null) {
+            sql.append(" AND event.received_at >= ?");
+            parameters.add(Timestamp.from(from));
+        }
+        if (to != null) {
+            sql.append(" AND event.received_at < ?");
+            parameters.add(Timestamp.from(to));
+        }
+        return new SqlFilter(sql.toString(), parameters);
+    }
+
+    private static List<Object> baseParameters(long endpointId, long ownerId) {
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(endpointId);
+        parameters.add(ownerId);
+        return parameters;
+    }
+
+    private record SqlFilter(String sql, List<Object> parameters) {
     }
 
     public java.util.Optional<EventDetailRow> findByIdAndOwner(long eventId, long ownerId) {

@@ -86,6 +86,10 @@ public class AuthRateLimiter {
     private int ingestMaxRequests;
     @Value("${app.ingest.rate-limit.window:PT1M}")
     private Duration ingestWindow;
+    @Value("${app.replay.rate-limit.max-requests:10}")
+    private int replayMaxRequests;
+    @Value("${app.replay.rate-limit.window:PT1M}")
+    private Duration replayWindow;
 
     public AuthRateLimiter(
             JdbcTemplate jdbcTemplate,
@@ -104,6 +108,7 @@ public class AuthRateLimiter {
         validateLimit("PASSWORD_RESET_IP_MAX_REQUESTS", resetIpMaxRequests, resetIpWindow, resetIpBlock);
         validateLimit("REGISTER_IP_MAX_REQUESTS", registerIpMaxRequests, registerIpWindow, registerIpWindow);
         validateLimit("INGESTION_RATE_LIMIT_MAX_REQUESTS", ingestMaxRequests, ingestWindow, ingestWindow);
+        validateLimit("REPLAY_RATE_LIMIT_MAX_REQUESTS", replayMaxRequests, replayWindow, replayWindow);
     }
 
     /**
@@ -120,6 +125,11 @@ public class AuthRateLimiter {
     @Transactional(noRollbackFor = RateLimitExceededException.class)
     public void consumeIngestion(long endpointId) {
         consume("ingest-endpoint", Long.toString(endpointId), ingestMaxRequests, ingestWindow);
+    }
+
+    @Transactional(noRollbackFor = RateLimitExceededException.class)
+    public void consumeReplay(long userId) {
+        consume("replay-user", Long.toString(userId), replayMaxRequests, replayWindow);
     }
 
     private void consume(String scope, String identifier, int maxRequests, Duration window) {

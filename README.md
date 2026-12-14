@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** além da autenticação, recuperação de senha, ingestão e inspeção de eventos, o backend aplica limites de abuso no cadastro e na ingestão, limita endpoints por usuário, permite rotacionar URLs de captura e excluir eventos. A expiração padrão do access JWT é de 15 minutos. Replay e Dashboard ainda estão pendentes.
+> **Status atual:** o backend inclui autenticação e recuperação de senha, gerenciamento de endpoints, ingestão e inspeção de eventos, Replay manual com histórico, Dashboard agregado, filtros de eventos, rate limits e retenção configurável. O access JWT expira em 15 minutos por padrão. O processamento de Replay é síncrono; filas, retentativas automáticas e atualização em tempo real continuam fora do escopo atual.
 
 ---
 
@@ -136,27 +136,22 @@ Os parsers globais de multipart e de formulários PUT/PATCH/DELETE ficam desativ
 - Restringir cada consulta ao proprietário do endpoint; IDs de outros usuários retornam HTTP 404.
 - Preservar o evento original durante toda a sua vida útil.
 
-Filtros por método e período, além de uma apresentação específica de JSON, continuam no roadmap do painel e da API.
+A listagem aceita filtros opcionais por método HTTP (`httpMethod`) e período (`from` e `to`, instantes ISO-8601 em UTC). A apresentação/realce de JSON permanece responsabilidade do frontend.
 
 ### 3.7. Replay
 
-- Permitir que o usuário informe ou selecione um destino de sua propriedade.
-- Reenviar os dados capturados em uma nova requisição HTTP.
-- Registrar cada tentativa individualmente.
-- Registrar status HTTP, duração, erro e informações de resposta permitidas.
-- Manter o histórico de tentativas sem alterar o evento original.
-- Aplicar limites, timeouts e proteções contra abuso.
+- Configurar um destino padrão por endpoint ou informar um destino alternativo em uma chamada.
+- Reenviar método, payload, query string original, headers não hop-by-hop e headers sensíveis descriptografados apenas em memória para a chamada.
+- Registrar cada tentativa, inclusive falhas de conexão e timeouts.
+- Registrar status HTTP, duração, headers de resposta permitidos e corpo limitado.
+- Manter o evento original imutável e restringir histórico/detalhes ao proprietário.
+- Aplicar limite de 10 tentativas por minuto/usuário por padrão, timeout de conexão de 3 s e timeout da chamada de 10 s.
+- Seguir redirects desativados; aceitar HTTPS por padrão; rejeitar destinos locais/privados/reservados.
+- O Replay é síncrono e manual. Não há fila, retentativa automática ou execução em background.
 
 ### 3.8. Dashboard
 
-Indicadores planejados:
-
-- Quantidade de endpoints.
-- Quantidade de eventos recebidos.
-- Quantidade de Replays.
-- Histórico recente.
-- Distribuição de eventos por período.
-- Resultados das tentativas de Replay.
+`GET /api/v1/dashboard` retorna, por período, quantidade de endpoints, eventos, tentativas de Replay, sucessos e falhas; série diária de eventos; até 10 eventos recentes e até 10 tentativas recentes. O padrão é uma janela móvel de sete dias e o máximo aceito é 90 dias.
 
 ### 3.9. Evoluções futuras
 
@@ -164,7 +159,7 @@ Indicadores planejados:
 - Processamento assíncrono.
 - Retentativas automáticas, com política e limites configuráveis.
 - Métricas e monitoramento operacional.
-- Políticas de retenção e limpeza de eventos.
+- Políticas de retenção de eventos são aplicadas pelo backend (90 dias por padrão; configurável).
 
 ---
 
@@ -277,7 +272,7 @@ MySQL
 Consulta pelo painel web
 ```
 
-### Fluxo de Replay planejado
+### Fluxo de Replay implementado
 
 ```text
 Usuário autenticado
@@ -367,7 +362,7 @@ Regras de integridade:
 
 ## 7. API — contratos implementados e planejados
 
-As rotas de autenticação, gerenciamento de endpoints, ingestão e consulta de eventos listadas abaixo estão implementadas. As rotas de Replay e Dashboard permanecem planejadas.
+As rotas abaixo descrevem os contratos ativos da API. Todas exigem JWT, exceto cadastro, login, refresh, recuperação de senha, health e a rota pública de ingestão.
 
 ### Autenticação
 
@@ -390,6 +385,8 @@ As rotas de autenticação, gerenciamento de endpoints, ingestão e consulta de 
 | GET | `/api/v1/endpoints/{id}` | Consultar endpoint próprio | Implementado |
 | PUT | `/api/v1/endpoints/{id}` | Atualizar nome, descrição e estado ativo | Implementado |
 | POST | `/api/v1/endpoints/{id}/rotate-token` | Invalidar a URL antiga e emitir uma nova URL de captura | Implementado |
+| PUT | `/api/v1/endpoints/{id}/destination` | Configurar destino padrão de Replay (`{"destinationUrl":"https://..."}`) | Implementado |
+| DELETE | `/api/v1/endpoints/{id}/destination` | Limpar o destino padrão | Implementado |
 | DELETE | `/api/v1/endpoints/{id}` | Excluir endpoint próprio e seus dados associados | Implementado |
 
 ### Ingestão
@@ -404,26 +401,31 @@ A ingestão é pública no sentido de não exigir login do remetente. O token é
 
 | Método | Rota | Objetivo | Status |
 |---|---|---|---|
-| GET | `/api/v1/endpoints/{id}/events?page=0&size=25` | Listar eventos do endpoint próprio com paginação | Implementado |
+| GET | `/api/v1/endpoints/{id}/events?page=0&size=25&httpMethod=POST&from=...&to=...` | Listar eventos próprios com paginação e filtros opcionais | Implementado |
 | GET | `/api/v1/events/{id}` | Consultar detalhes de evento próprio | Implementado |
 | DELETE | `/api/v1/events/{id}` | Excluir evento próprio e suas tentativas associadas | Implementado |
 
 O corpo retornado no detalhe é Base64 (`payloadBase64`). Os valores de headers sensíveis nunca são incluídos na resposta.
 
-### Replay (planejado)
+### Replay
 
-| Método | Rota proposta | Objetivo |
-|---|---|---|
-| POST | `/api/v1/events/{id}/replay` | Solicitar Replay |
-| GET | `/api/v1/events/{id}/replays` | Consultar tentativas |
+| Método | Rota | Entrada | Saída |
+|---|---|---|---|
+| POST | `/api/v1/events/{id}/replay` | Corpo opcional `{"destinationUrl":"https://destino.exemplo/webhook"}`. Sem corpo/destino usa o destino configurado no endpoint. | HTTP 201 e tentativa com `id`, `eventId`, `destinationUrl`, `responseStatus`, `responseHeaders`, `responseBodyBase64`, `responseBodyLength`, `responseBodyTruncated`, `durationMs`, `successful`, `errorCode`, `errorMessage`, `attemptedAt`. |
+| GET | `/api/v1/events/{id}/replays?page=0&size=25` | Paginação (máximo 100). | Página de tentativas, sem conteúdo integral da resposta. |
+| GET | `/api/v1/replays/{attemptId}` | ID da tentativa. | Detalhe da tentativa, incluindo corpo de resposta em Base64. |
+
+O corpo do Replay pode omitir `destinationUrl` para usar a URL salva. A query string original do evento é anexada à URL de destino. Respostas são limitadas a 64 KiB por padrão; headers de resposta sensíveis e hop-by-hop são omitidos. HTTP 2xx define `successful=true`; respostas não 2xx são persistidas com `errorCode=HTTP_STATUS`. Falhas de rede também geram uma tentativa persistida.
 
 ### Dashboard
 
-| Método | Rota proposta | Objetivo |
-|---|---|---|
-| GET | `/api/v1/dashboard` | Consultar indicadores |
+| Método | Rota | Entrada | Saída |
+|---|---|---|---|
+| GET | `/api/v1/dashboard?from=...&to=...` | Instantes ISO-8601 opcionais; sem parâmetros usa os últimos sete dias. Máximo de 90 dias. | `from`, `to`, `totals`, `eventsByDay`, `recentEvents` e `recentReplays`. `totals` contém endpoints, events, replayAttempts, successfulReplays e failedReplays. |
 
-As rotas definitivas devem ser revisadas ao implementar os respectivos casos de uso, mantendo convenções REST, validação, autorização e respostas de erro consistentes.
+### Formato padrão de erro
+
+As falhas da API usam `timestamp`, `status`, `error`, `message` e `path`. Recursos inexistentes ou pertencentes a outro usuário retornam HTTP 404. Rate limits retornam HTTP 429 com `Retry-After`.
 
 ---
 
@@ -451,20 +453,9 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 
 ### Replay e proteção contra SSRF
 
-Replay cria um risco de **Server-Side Request Forgery (SSRF)**. A URL de destino não pode ser aceita sem validação no servidor.
+Replay cria um risco de **Server-Side Request Forgery (SSRF)**. A implementação aceita somente HTTP/HTTPS (HTTPS por padrão), rejeita credenciais embutidas na URL, `localhost`, hostnames locais, loopback, redes privadas, link-local, multicast, faixas reservadas e endereços de metadados quando resolvidos. A política de destino é verificada ao salvar e novamente antes do envio. Redirects e proxies do sistema são desativados; há timeout de conexão/chamada e corpo de resposta limitado.
 
-A implementação deverá:
-
-- Permitir somente esquemas HTTP e HTTPS.
-- Bloquear localhost, loopback, redes privadas, link-local, multicast, endereços reservados e endpoints de metadados de cloud.
-- Validar a resolução DNS e os endereços IP efetivamente utilizados na conexão.
-- Revalidar cada destino de redirecionamento ou, preferencialmente, desabilitar redirecionamentos inicialmente.
-- Mitigar DNS rebinding e mudanças de resolução entre validação e conexão.
-- Aplicar timeout de conexão e leitura, limite de resposta e controle de concorrência.
-- Não encaminhar automaticamente credenciais do HookTrace ao destino.
-- Não permitir esquemas como `file:`, `ftp:` ou outros que não sejam HTTP(S).
-
-Uma validação superficial por string ou no front-end não é proteção suficiente.
+**Limitação que exige atenção:** a validação DNS e a resolução interna feita pelo `HttpClient` são etapas separadas, portanto ainda existe uma janela teórica de DNS rebinding. Em produção, aplique também firewall/egress policy para impedir conexões do serviço a redes privadas, link-local e metadados. Para instalações que precisem chamar hosts fixos, configure uma allowlist de destinos na infraestrutura. Não habilite `REPLAY_ALLOW_PRIVATE_ADDRESSES` em produção. Headers sensíveis capturados são descriptografados apenas em memória e encaminhados ao destino escolhido para reproduzir a chamada original; credenciais internas do HookTrace nunca são adicionadas.
 
 ### IP do cliente e proxies reversos
 
@@ -592,7 +583,7 @@ Git Bash:
 export JWT_SECRET="$(openssl rand -base64 48)"
 ```
 
-`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT1H`. `REFRESH_TOKEN_EXPIRATION` define a validade do refresh token (padrão `PT720H`, 30 dias). `PASSWORD_RESET_TOKEN_EXPIRATION` define a validade do token de redefinição (padrão `PT30M`).
+`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT15M`. `REFRESH_TOKEN_EXPIRATION` define a validade do refresh token (padrão `PT720H`, 30 dias). `PASSWORD_RESET_TOKEN_EXPIRATION` define a validade do token de redefinição (padrão `PT30M`).
 
 Configure `CORS_ALLOWED_ORIGINS` com origens completas e separadas por vírgulas, por exemplo `https://app.exemplo.com,https://admin.exemplo.com`. O valor não aceita curingas nem caminhos.
 
@@ -614,9 +605,9 @@ O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Sp
 
 A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
 
-A migration `V1__create_core_tables.sql` cria as tabelas centrais; `V2__add_auth_security_tables.sql` adiciona as estruturas de autenticação; e `V3__prepare_webhook_event_ingestion.sql` adiciona a query string original e o ciphertext dos headers sensíveis aos eventos. Os domínios de usuário, endpoint e ingestão/consulta de eventos estão implementados. Replay ainda será desenvolvido.
+A migration `V1__create_core_tables.sql` cria as tabelas centrais; `V2__add_auth_security_tables.sql` adiciona as estruturas de autenticação; `V3__prepare_webhook_event_ingestion.sql` adiciona query string original e ciphertext dos headers sensíveis; e `V4__complete_replay_and_reporting.sql` adiciona a flag de truncamento de resposta e índices para consultas/limpeza. Os domínios de usuário, endpoint, ingestão, consulta, Replay e Dashboard estão implementados.
 
-A limpeza agendada roda diariamente às 03:17 UTC e remove refresh tokens e tokens de redefinição vencidos, além de buckets de rate limit inativos há mais de sete dias. Ela não remove eventos, payloads nem tentativas de Replay.
+A limpeza de autenticação roda diariamente às 03:17 UTC. A retenção de eventos roda às 04:17 UTC e remove eventos mais antigos que `EVENT_RETENTION_DAYS` (padrão 90), em lotes de até 100.000 eventos por execução; tentativas associadas são removidas pela FK `ON DELETE CASCADE`. Defina `EVENT_RETENTION_DAYS=0` para desativar essa limpeza. Buckets de rate limit inativos há mais de sete dias também são removidos.
 
 ---
 
@@ -633,6 +624,7 @@ HookTrace_Backend/
 │   │   ├── java/com/hooktrace/
 │   │   │   ├── common/
 │   │   │   │   ├── api/ApiErrorResponse.java
+│   │   │   │   ├── security/OutboundUrlPolicy.java
 │   │   │   │   └── exception/
 │   │   │   │       ├── GlobalExceptionHandler.java
 │   │   │   │       └── ResourceNotFoundException.java
@@ -652,7 +644,20 @@ HookTrace_Backend/
 │   │   │   │   ├── WebhookEndpointController.java
 │   │   │   │   ├── WebhookEndpointRepository.java
 │   │   │   │   └── WebhookEndpointService.java
+│   │   │   ├── replay/
+│   │   │   │   ├── ReplayController.java
+│   │   │   │   ├── ReplayDtos.java
+│   │   │   │   ├── ReplayEventRepository.java
+│   │   │   │   ├── ReplayAttemptRepository.java
+│   │   │   │   ├── ReplayHttpClient.java
+│   │   │   │   └── ReplayService.java
+│   │   │   ├── dashboard/
+│   │   │   │   ├── DashboardController.java
+│   │   │   │   ├── DashboardDtos.java
+│   │   │   │   ├── DashboardRepository.java
+│   │   │   │   └── DashboardService.java
 │   │   │   ├── webhook/
+│   │   │   │   ├── WebhookEventRetentionCleanup.java
 │   │   │   │   ├── SensitiveHeaderEncryptionService.java
 │   │   │   │   ├── WebhookEventController.java
 │   │   │   │   ├── WebhookEventDtos.java
@@ -680,6 +685,7 @@ HookTrace_Backend/
 │   │       ├── db/migration/V1__create_core_tables.sql
 │   │       ├── db/migration/V2__add_auth_security_tables.sql
 │   │       ├── db/migration/V3__prepare_webhook_event_ingestion.sql
+│   │       ├── db/migration/V4__complete_replay_and_reporting.sql
 │   │       └── application.yaml
 │   └── test/
 │       ├── java/com/hooktrace/
@@ -698,7 +704,7 @@ HookTrace_Backend/
 └── pom.xml
 ```
 
-Os módulos `user`, `endpoint` e `webhook` possuem implementações funcionais. Os módulos `replay` e `dashboard` serão criados junto com seus respectivos casos de uso, evitando diretórios e classes vazias.
+Os módulos `user`, `endpoint`, `webhook`, `replay` e `dashboard` possuem implementações funcionais. A camada `common.security` centraliza a política de URLs de saída.
 
 ---
 
@@ -754,24 +760,24 @@ Os módulos `user`, `endpoint` e `webhook` possuem implementações funcionais. 
 - [x] Consultar detalhes de um evento.
 - [x] Implementar paginação com tamanho máximo.
 - [x] Garantir isolamento por proprietário nas consultas.
-- [ ] Adicionar filtros por método e período.
+- [x] Adicionar filtros por método e período.
 - [x] Excluir eventos próprios, mantendo o isolamento por proprietário e removendo tentativas associadas por integridade referencial.
 
 ### Etapa 6 — Replay
 
-- [ ] Implementar configuração de destino.
-- [ ] Implementar proteção SSRF.
-- [ ] Implementar envio HTTP com limites e timeouts.
-- [ ] Persistir cada tentativa.
-- [ ] Exibir e testar resultados de sucesso e falha.
+- [x] Implementar configuração de destino por endpoint.
+- [x] Implementar validação de URL e bloqueio de endereços locais/privados.
+- [x] Implementar envio HTTP sem redirects, com limites e timeouts.
+- [x] Persistir cada tentativa e resposta limitada.
+- [x] Expor histórico e detalhe de tentativas com isolamento por proprietário.
 
 ### Etapa 7 — Evolução e produção
 
-- [ ] Implementar dashboard agregado.
+- [x] Implementar dashboard agregado.
+- [x] Definir e aplicar retenção de eventos e tentativas associadas.
 - [ ] Implementar atualização em tempo real, se necessário.
 - [ ] Avaliar Redis e RabbitMQ com base em gargalos reais.
-- [ ] Configurar observabilidade e alertas.
-- [ ] Definir retenção e limpeza de dados.
+- [ ] Configurar observabilidade e alertas avançados.
 - [ ] Preparar deploy e documentação de operação.
 
 ---
