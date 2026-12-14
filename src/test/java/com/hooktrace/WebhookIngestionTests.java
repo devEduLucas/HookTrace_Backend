@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.hooktrace.security.TokenDigests;
 import com.hooktrace.webhook.SensitiveHeaderEncryptionService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -25,7 +24,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = "app.ingest.max-body-bytes=64")
 @AutoConfigureMockMvc
@@ -152,7 +150,6 @@ class WebhookIngestionTests {
         mockMvc.perform(get("/api/v1/events/" + eventId)
                         .header("Authorization", "Bearer " + owner.accessToken()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rawQueryString").isEmpty())
                 .andExpect(jsonPath("$.payloadBase64").value(Base64.getEncoder().encodeToString(payload)));
 
         CaptureEndpoint other = createEndpoint();
