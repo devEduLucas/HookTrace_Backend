@@ -33,6 +33,8 @@ spring:
 app:
   ingest:
     base-url: ${APP_INGEST_BASE_URL:http://localhost:8080/api/v1/ingest}
+    max-body-bytes: ${INGESTION_MAX_BODY_BYTES:1048576}
+    encryption-key: ${INGESTION_ENCRYPTION_KEY:${JWT_SECRET}}
   jwt:
     secret: ${JWT_SECRET}
     expiration: ${JWT_EXPIRATION:PT1H}
