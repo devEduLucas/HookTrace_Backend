@@ -175,15 +175,13 @@ public class WebhookEventRepository {
         String placeholders = String.join(",", java.util.Collections.nCopies(eventIds.size(), "?"));
         List<Object> parameters = new ArrayList<>(eventIds);
         parameters.add(-retentionDays);
-        return jdbcTemplate.query("""
-                SELECT event.id, endpoint.user_id, event.content_length
-                  FROM webhook_events event
-                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
-                 WHERE event.id IN (""" + placeholders + """)
-                   AND event.received_at < TIMESTAMPADD(DAY, ?, UTC_TIMESTAMP(6))
-                 ORDER BY event.id
-                 FOR UPDATE
-                """, (resultSet, rowNumber) -> new ExpiredEventRow(
+        String sql = "SELECT event.id, endpoint.user_id, event.content_length "
+                + "FROM webhook_events event "
+                + "JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id "
+                + "WHERE event.id IN (" + placeholders + ") "
+                + "AND event.received_at < TIMESTAMPADD(DAY, ?, UTC_TIMESTAMP(6)) "
+                + "ORDER BY event.id FOR UPDATE";
+        return jdbcTemplate.query(sql, (resultSet, rowNumber) -> new ExpiredEventRow(
                 resultSet.getLong("id"),
                 resultSet.getLong("user_id"),
                 resultSet.getLong("content_length")
