@@ -68,6 +68,19 @@ public class WebhookEventRepository {
         return generatedId.longValue();
     }
 
+    public StorageUsage findStorageUsageByOwner(long ownerId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) AS event_count,
+                       COALESCE(SUM(event.content_length), 0) AS payload_bytes
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE endpoint.user_id = ?
+                """, (resultSet, rowNumber) -> new StorageUsage(
+                resultSet.getLong("event_count"),
+                resultSet.getLong("payload_bytes")
+        ), ownerId);
+    }
+
     public Instant findReceivedAt(long eventId) {
         Timestamp timestamp = jdbcTemplate.queryForObject(
                 "SELECT received_at FROM webhook_events WHERE id = ?",
@@ -226,6 +239,9 @@ public class WebhookEventRepository {
                     resultSet.getLong("content_length"),
                     resultSet.getTimestamp("received_at").toInstant()
             );
+
+    public record StorageUsage(long eventCount, long payloadBytes) {
+    }
 
     public record NewWebhookEvent(
             long endpointId,
