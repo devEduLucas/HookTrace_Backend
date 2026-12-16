@@ -24,6 +24,8 @@ import com.hooktrace.replay.ReplayDtos.ReplayRequest;
 import com.hooktrace.replay.ReplayEventRepository.EventForReplay;
 import com.hooktrace.security.AuthRateLimiter;
 import com.hooktrace.webhook.SensitiveHeaderEncryptionService;
+import com.hooktrace.webhook.QueryStringEncryptionService;
+import com.hooktrace.webhook.QueryStringMasker;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,7 @@ public class ReplayService {
     private final ReplayAttemptRepository attempts;
     private final OutboundUrlPolicy destinationPolicy;
     private final SensitiveHeaderEncryptionService headerEncryption;
+    private final QueryStringEncryptionService queryEncryption;
     private final AuthRateLimiter rateLimiter;
     private final ReplayHttpClient httpClient;
 
@@ -47,6 +50,7 @@ public class ReplayService {
             ReplayAttemptRepository attempts,
             OutboundUrlPolicy destinationPolicy,
             SensitiveHeaderEncryptionService headerEncryption,
+            QueryStringEncryptionService queryEncryption,
             AuthRateLimiter rateLimiter,
             ReplayHttpClient httpClient
     ) {
@@ -54,6 +58,7 @@ public class ReplayService {
         this.attempts = attempts;
         this.destinationPolicy = destinationPolicy;
         this.headerEncryption = headerEncryption;
+        this.queryEncryption = queryEncryption;
         this.rateLimiter = rateLimiter;
         this.httpClient = httpClient;
     }
@@ -70,7 +75,10 @@ public class ReplayService {
                 destinationPolicy.validateDestination(configuredDestination);
 
         String method = normalizeMethod(event.httpMethod());
-        URI requestUri = appendCapturedQuery(validatedDestination.uri(), event.rawQueryString());
+        String rawQuery = event.rawQueryCiphertext() == null
+                ? event.rawQueryString()
+                : queryEncryption.decrypt(event.rawQueryCiphertext());
+        URI requestUri = appendCapturedQuery(validatedDestination.uri(), rawQuery);
         OutboundUrlPolicy.ValidatedDestination replayDestination = validatedDestination.withUri(requestUri);
         rateLimiter.consumeReplay(ownerId);
 
@@ -120,7 +128,7 @@ public class ReplayService {
         long durationMs = Math.max(0, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
         long attemptId = attempts.save(new NewReplayAttempt(
                 eventId,
-                requestUri.toASCIIString(),
+                QueryStringMasker.maskUrl(requestUri.toASCIIString()),
                 responseStatus,
                 responseHeaders,
                 responseBody,
