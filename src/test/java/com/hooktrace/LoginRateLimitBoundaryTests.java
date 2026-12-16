@@ -1,5 +1,6 @@
 package com.hooktrace;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.UUID;
@@ -28,13 +29,16 @@ class LoginRateLimitBoundaryTests {
         String account = "rate-limit-" + UUID.randomUUID() + "@hooktrace.test";
         String ipAddress = "198.51.100." + (1 + Math.floorMod(UUID.randomUUID().hashCode(), 200));
 
-        assertThrows(RateLimitExceededException.class,
-                () -> rateLimiter.recordLoginFailure(account, ipAddress));
+        // The first configured failure slot is accepted in each bucket.
+        assertDoesNotThrow(() -> rateLimiter.recordLoginFailure(account, ipAddress));
+
+        // The account threshold blocks the second failure, but that same
+        // request must still be counted in the shared IP bucket first.
         assertThrows(RateLimitExceededException.class,
                 () -> rateLimiter.recordLoginFailure(account, ipAddress));
 
         // The third failure exceeds the shared IP threshold. With the old
-        // account-first order, the blocked account prevented this bucket update.
+        // account-first order, the blocked account would prevent this update.
         assertThrows(RateLimitExceededException.class,
                 () -> rateLimiter.recordLoginFailure(account, ipAddress));
         assertThrows(RateLimitExceededException.class,
