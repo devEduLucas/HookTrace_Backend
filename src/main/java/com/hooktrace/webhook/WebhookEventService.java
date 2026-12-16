@@ -9,7 +9,6 @@ import java.util.Locale;
 import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.endpoint.WebhookEndpointRepository;
 import com.hooktrace.user.UserRepository;
-import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.webhook.WebhookEventDtos.EventDetailResponse;
 import com.hooktrace.webhook.WebhookEventDtos.EventPageResponse;
 import com.hooktrace.webhook.WebhookEventDtos.EventSummaryResponse;
