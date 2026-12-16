@@ -113,12 +113,6 @@ public class WebhookIngestionService {
                     "A query string excede o limite de captura.");
         }
 
-        String rawQuery = request.getQueryString();
-        if (rawQuery != null && rawQuery.getBytes(StandardCharsets.UTF_8).length > MAX_QUERY_BYTES) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
-                    "A query string excede o limite de captura.");
-        }
-
         byte[] payload = readPayload(request);
         CapturedHeaders capturedHeaders = captureHeaders(request);
 
