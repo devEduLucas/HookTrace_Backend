@@ -28,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -46,6 +47,9 @@ class ReplayDashboardTests {
 
     @Autowired
     private WebhookEventRetentionCleanup retentionCleanup;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @Test
     void shouldReplayCapturedRequestAndExposeHistoryAndDashboard() throws Exception {
@@ -159,6 +163,9 @@ class ReplayDashboardTests {
                 """, eventId);
 
         assertTrue(retentionCleanup.purgeExpiredEvents() >= 1);
+        assertEquals(0, retentionCleanup.pendingExpiredEvents());
+        assertEquals(0.0, meterRegistry.get("hooktrace.retention.expired.events.pending").gauge().value());
+        assertTrue(meterRegistry.get("hooktrace.retention.expired.events.deleted").counter().count() >= 1);
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM webhook_events WHERE id = ?", Integer.class, eventId));
         assertEquals(0, jdbcTemplate.queryForObject(
