@@ -17,6 +17,7 @@ class FlywayMigrationTests {
             "users",
             "webhook_endpoints",
             "webhook_events",
+            "webhook_user_storage_usage",
             "replay_attempts",
             "auth_rate_limits",
             "refresh_tokens",
@@ -43,6 +44,20 @@ class FlywayMigrationTests {
         );
     }
 
+
+    @Test
+    void shouldMaintainStorageUsageAggregatesWithInsertAndDeleteTriggers() {
+        Integer triggerCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                  FROM information_schema.triggers
+                 WHERE trigger_schema = DATABASE()
+                   AND trigger_name IN (
+                       'trg_webhook_events_storage_after_insert',
+                       'trg_webhook_events_storage_after_delete'
+                   )
+                """, Integer.class);
+        assertEquals(2, triggerCount);
+    }
 
     @Test
     void shouldStoreReplayDestinationUrlsAsMediumTextToAllowMaskingExpansion() {
