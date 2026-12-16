@@ -1,6 +1,8 @@
 package com.hooktrace.security;
 
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.UUID;
 
 import javax.crypto.SecretKey;
@@ -30,6 +32,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 public class SecurityConfig {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Bean
     @Order(1)
@@ -101,7 +105,7 @@ public class SecurityConfig {
                 ? "metrics-" + UUID.randomUUID()
                 : configuredUsername;
         String password = configuredPassword.isBlank()
-                ? UUID.randomUUID() + "-" + UUID.randomUUID()
+                ? randomOperatorPassword()
                 : configuredPassword;
         return new InMemoryUserDetailsManager(
                 User.withUsername(username)
@@ -109,6 +113,14 @@ public class SecurityConfig {
                         .roles("OPERATOR")
                         .build()
         );
+    }
+
+    private static String randomOperatorPassword() {
+        byte[] secret = new byte[32];
+        SECURE_RANDOM.nextBytes(secret);
+        // 32 random bytes encode to 43 ASCII characters, staying below BCrypt's
+        // 72-byte input limit while retaining 256 bits of entropy.
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
     }
 
     @Bean
