@@ -52,6 +52,7 @@ public class WebhookIngestionService {
 
     private final WebhookEndpointRepository endpoints;
     private final WebhookEventRepository events;
+    private final WebhookEventStorageService storageService;
     private final SensitiveHeaderEncryptionService headerEncryption;
     private final AuthRateLimiter rateLimiter;
     private final int maxBodyBytes;
@@ -59,6 +60,7 @@ public class WebhookIngestionService {
     public WebhookIngestionService(
             WebhookEndpointRepository endpoints,
             WebhookEventRepository events,
+            WebhookEventStorageService storageService,
             SensitiveHeaderEncryptionService headerEncryption,
             AuthRateLimiter rateLimiter,
             @Value("${app.ingest.max-body-bytes:1048576}") int maxBodyBytes
@@ -68,6 +70,7 @@ public class WebhookIngestionService {
         }
         this.endpoints = endpoints;
         this.events = events;
+        this.storageService = storageService;
         this.headerEncryption = headerEncryption;
         this.rateLimiter = rateLimiter;
         this.maxBodyBytes = maxBodyBytes;
@@ -102,7 +105,7 @@ public class WebhookIngestionService {
         byte[] payload = readPayload(request);
         CapturedHeaders capturedHeaders = captureHeaders(request);
 
-        long eventId = events.save(new NewWebhookEvent(
+        long eventId = storageService.save(endpoint.getUser().getId(), new NewWebhookEvent(
                 endpoint.getId(),
                 method,
                 capturedHeaders.visibleHeaders(),
