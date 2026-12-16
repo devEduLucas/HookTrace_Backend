@@ -71,9 +71,9 @@ Não existe evidência suficiente para declarar o ambiente de produção pronto 
 - O limite padrão é 100.000 eventos e 1 GiB de payload bruto por usuário; headers e overhead de banco não entram no cálculo.
 - Ao atingir a quota, a ingestão responde HTTP 507.
 - O processo de retenção registra backlog e total removido no Micrometer. Actuator mantém health/info expostos por padrão; métricas são opt-in e exigem confirmação de acesso exclusivo a operadores.
-- Testes cobrem validação de ambiente, MySQL privado com TLS, quotas concorrentes entre endpoints, métricas de retenção e montagem/falha do envio SMTP com JavaMailSender simulado.
+- Testes cobrem validação de ambiente, MySQL privado com TLS, quotas concorrentes entre endpoints, métricas de retenção, montagem/falha do envio SMTP com JavaMailSender simulado e proteção quando `MANAGEMENT_WEB_EXPOSURE=*` expõe todos os endpoints do Actuator.
 
-**Validação mais recente:** CI da PR #18, execução [49917175150](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917175150), terminou com sucesso: 73 testes, zero falhas, erros ou ignorados, incluindo dois testes do envio SMTP com JavaMailSender simulado.
+**Validação mais recente:** CI da PR #18, execução [49920296034](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49920296034), terminou com sucesso: 74 testes, zero falhas, erros ou ignorados, incluindo dois testes do envio SMTP simulado e a regressão para exposição wildcard do Actuator. O scan OSV também passou em [49920296277](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49920296277).
 
 **Limite operacional restante:** validação de formato no startup não prova conectividade real ao SMTP, truststore/CA do banco, egress de rede, DNS público ou funcionamento do proxy. Essas verificações estão no checklist operacional.
 
@@ -98,7 +98,7 @@ As três branches de correção foram testadas separadamente:
 | PR | Testes executados | Falhas | Erros | Ignorados | CI |
 |---|---:|---:|---:|---:|---|
 | #17 | 73 | 0 | 0 | 0 | [49917433687](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917433687) |
-| #18 | 73 | 0 | 0 | 0 | [49917175150](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917175150) |
+| #18 | 74 | 0 | 0 | 0 | [49920296034](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49920296034) |
 | #19 | 62 | 0 | 0 | 0 | [49909038227](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909038227) |
 
 As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V6 e todas as mudanças combinadas.
