@@ -96,7 +96,7 @@ As três branches de correção foram testadas separadamente:
 | PR | Testes executados | Falhas | Erros | Ignorados | CI |
 |---|---:|---:|---:|---:|---|
 | #17 | 70 | 0 | 0 | 0 | [49908996196](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49908996196) |
-| #18 | 66 | 0 | 0 | 0 | [49908942599](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49908942599) |
+| #18 | 67 | 0 | 0 | 0 | [49909921151](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909921151) |
 | #19 | 62 | 0 | 0 | 0 | [49909038227](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909038227) |
 
 As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V5 e todas as mudanças combinadas.
@@ -127,7 +127,7 @@ Controllers permanecem finos, regras de negócio nos serviços e persistência e
 - [PR #17 — Replay DNS pinning e query encryption](https://github.com/devEduLucas/HookTrace_Backend/pull/17) — aberta, CI verde.
 - [PR #18 — configuração de produção, quotas e métricas](https://github.com/devEduLucas/HookTrace_Backend/pull/18) — aberta, CI verde.
 - [PR #19 — rate limit de IP concorrente](https://github.com/devEduLucas/HookTrace_Backend/pull/19) — aberta, CI verde.
-- [PR #20 — documentação e governança de dependências](https://github.com/devEduLucas/HookTrace_Backend/pull/20) — será aberta após finalizar os arquivos desta frente.
+- [PR #20 — documentação e governança de dependências](https://github.com/devEduLucas/HookTrace_Backend/pull/20) — em preparação, branch `docs/production-readiness-and-dependency-governance`.
 
 Nenhuma das PRs foi integrada à `main` sem autorização do responsável.
 
