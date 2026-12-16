@@ -1,6 +1,8 @@
 package com.hooktrace.security;
 
 import java.net.URI;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +41,8 @@ public class ProductionConfigurationValidator {
         String jwtSecret = required("JWT_SECRET", errors);
         String ingestionKey = required("INGESTION_ENCRYPTION_KEY", errors);
         String queryKey = required("INGESTION_QUERY_ENCRYPTION_KEY", errors);
+        String databaseUrl = required("DB_URL", errors);
+        String databaseUsername = required("DB_USERNAME", errors);
         String databasePassword = required("DB_PASSWORD", errors);
         String mailHost = required("MAIL_HOST", errors);
         String mailUsername = required("MAIL_USERNAME", errors);
@@ -48,6 +52,7 @@ public class ProductionConfigurationValidator {
         String resetUrl = required("PASSWORD_RESET_URL", errors);
         String corsOrigins = required("CORS_ALLOWED_ORIGINS", errors);
 
+        validateDatabaseUrl(databaseUrl, errors);
         validateStrongSecret("JWT_SECRET", jwtSecret, errors);
         validateStrongSecret("INGESTION_ENCRYPTION_KEY", ingestionKey, errors);
         validateStrongSecret("INGESTION_QUERY_ENCRYPTION_KEY", queryKey, errors);
@@ -103,6 +108,43 @@ public class ProductionConfigurationValidator {
             return "";
         }
         return value.trim();
+    }
+
+    private static void validateDatabaseUrl(String value, List<String> errors) {
+        String prefix = "jdbc:mysql://";
+        if (value == null || !value.toLowerCase(Locale.ROOT).startsWith(prefix)) {
+            errors.add("DB_URL deve usar o driver JDBC do MySQL.");
+            return;
+        }
+        try {
+            URI uri = URI.create(value.substring("jdbc:".length()));
+            if (uri.getHost() == null || uri.getUserInfo() != null || isLocalHost(uri.getHost())
+                    || isPrivateIpLiteral(uri.getHost())) {
+                errors.add("DB_URL deve apontar para MySQL remoto, sem credenciais embutidas.");
+            }
+            String query = uri.getRawQuery() == null ? "" : uri.getRawQuery();
+            boolean verifiesIdentity = java.util.Arrays.stream(query.split("&"))
+                    .anyMatch(parameter -> parameter.equalsIgnoreCase("sslMode=VERIFY_IDENTITY"));
+            if (!verifiesIdentity) {
+                errors.add("DB_URL deve exigir TLS com sslMode=VERIFY_IDENTITY.");
+            }
+        } catch (IllegalArgumentException exception) {
+            errors.add("DB_URL deve ser uma URL JDBC MySQL válida.");
+        }
+    }
+
+    private static boolean isPrivateIpLiteral(String host) {
+        if (!(host.contains(":") || host.matches("[0-9.]+"))) {
+            return false;
+        }
+        try {
+            InetAddress address = InetAddress.getByName(host);
+            return address.isAnyLocalAddress() || address.isLoopbackAddress()
+                    || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                    || address.isMulticastAddress();
+        } catch (UnknownHostException exception) {
+            return true;
+        }
     }
 
     private static void validateStrongSecret(String name, String value, List<String> errors) {
@@ -196,7 +238,11 @@ public class ProductionConfigurationValidator {
         String normalized = host.toLowerCase(Locale.ROOT);
         return normalized.equals("localhost")
                 || normalized.endsWith(".localhost")
+                || normalized.endsWith(".local")
+                || normalized.endsWith(".internal")
+                || normalized.endsWith(".lan")
                 || normalized.equals("127.0.0.1")
-                || normalized.equals("::1");
+                || normalized.equals("::1")
+                || isPrivateIpLiteral(normalized);
     }
 }
