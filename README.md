@@ -207,7 +207,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 Ferramentas de qualidade do build:
 - JaCoCo para relatório de cobertura em `target/site/jacoco/`.
 - CycloneDX Maven Plugin para SBOM JSON/XML em `target/bom.json` e `target/bom.xml`.
-- Dependabot para atualizações semanais Maven/GitHub Actions e Dependency Review no CI das Pull Requests.
+- Dependabot para atualizações semanais Maven/GitHub Actions e OSV-Scanner para verificar vulnerabilidades novas nas Pull Requests e vulnerabilidades conhecidas em uma varredura semanal completa.
 
 ### Dependências que poderão ser adicionadas quando necessárias
 
@@ -626,6 +626,8 @@ O projeto é organizado por domínio, com código compartilhado em `common`, seg
 HookTrace_Backend/
 ├── .github/
 │   ├── workflows/backend-ci.yml
+│   ├── workflows/osv-scanner-pr.yml
+│   ├── workflows/osv-scanner-scheduled.yml
 │   └── dependabot.yml
 ├── .mvn/wrapper/
 ├── docs/
