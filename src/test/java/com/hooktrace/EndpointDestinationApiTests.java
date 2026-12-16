@@ -79,7 +79,9 @@ class EndpointDestinationApiTests {
 
         mockMvc.perform(post("/api/v1/events/" + eventId + "/replay")
                         .header("Authorization", "Bearer " + owner.accessToken()))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.successful").value(false))
+                .andExpect(jsonPath("$.errorCode").value("REPLAY_PREPARATION_FAILED"));
     }
 
     @Test
