@@ -86,7 +86,7 @@ As métricas específicas de retenção são `hooktrace.retention.expired.events
 
 - [ ] Revisar e integrar a PR da branch `fix/close-backend-audit-gaps` somente depois de todos os checks ficarem verdes.
 - [ ] Após o merge autorizado, executar `./mvnw --batch-mode --no-transfer-progress clean verify` na `main`, com MySQL 8.4, e confirmar o resultado combinado.
-- [ ] Confirmar que Flyway aplicou V1–V6 e que o backfill de query legada concluiu.
+- [ ] Confirmar que Flyway aplicou V1–V7 e que o backfill de query legada concluiu.
 - [ ] Confirmar `/actuator/health` saudável.
 - [ ] Verificar os artefatos de cobertura JaCoCo e SBOM CycloneDX produzidos pelo pipeline.
 - [ ] Fazer smoke test de registro/login, criação de endpoint, ingestão, histórico global e por endpoint, filtros, inspeção, Replay (incluindo erro de preparação), Dashboard e recuperação de senha.
