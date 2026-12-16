@@ -32,6 +32,28 @@ class ProductionConfigurationValidatorTests {
     }
 
     @Test
+    void shouldAllowPrivateNetworkDatabaseHostsWhenTlsIdentityIsVerified() {
+        MockEnvironment environment = validEnvironment()
+                .withProperty("DB_URL",
+                        "jdbc:mysql://10.20.30.40:3306/hooktrace?sslMode=VERIFY_IDENTITY");
+
+        assertDoesNotThrow(() -> validator(environment).validateProductionConfiguration());
+    }
+
+    @Test
+    void shouldRejectLoopbackDatabaseHostsEvenWhenTlsIsConfigured() {
+        MockEnvironment environment = validEnvironment()
+                .withProperty("DB_URL",
+                        "jdbc:mysql://[::1]:3306/hooktrace?sslMode=VERIFY_IDENTITY");
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> validator(environment).validateProductionConfiguration()
+        );
+        assertTrue(exception.getMessage().contains("DB_URL"));
+    }
+
+    @Test
     void shouldRejectDatabaseConnectionsWithoutVerifiedTls() {
         MockEnvironment environment = validEnvironment()
                 .withProperty("DB_URL",
