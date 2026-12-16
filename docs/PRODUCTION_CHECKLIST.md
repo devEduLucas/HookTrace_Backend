@@ -75,7 +75,7 @@ O cliente de Replay fixa na conexão os IPs aprovados durante a validação, man
 - [ ] Definir `EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER` (padrão 1 GiB).
 - [ ] Definir `EVENT_RETENTION_DAYS` (padrão 90; valor 0 desativa retenção).
 - [ ] Rever `REGISTER_IP_MAX_REQUESTS`, `LOGIN_*`, `PASSWORD_RESET_*`, `INGESTION_RATE_LIMIT_*` e `REPLAY_RATE_LIMIT_*` para a carga esperada.
-- [ ] Manter Actuator com health/info apenas por padrão. Para expor métricas, configurar `MANAGEMENT_WEB_EXPOSURE=health,info,metrics`, `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD` (mínimo de 32 bytes UTF-8 e exclusivo para operador).
+- [ ] Manter Actuator com health/info apenas por padrão. Para expor métricas, configurar `MANAGEMENT_WEB_EXPOSURE=health,info,metrics`, `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD` (entre 32 e 72 bytes UTF-8, exclusivo para operador e compatível com o limite do BCrypt).
 - [ ] Restringir `/actuator/metrics` por ingress/rede, permitir somente TLS e guardar a senha do operador em secret manager. A autenticação é HTTP Basic dedicada; JWT de usuário da aplicação não autoriza métricas. Os demais endpoints Actuator permanecem bloqueados, inclusive com wildcard.
 - [ ] Criar alertas para backlog de retenção crescente, falha de limpeza, falhas 5xx, excesso de 429/507, saúde do banco e falha de e-mail.
 - [ ] Verificar que a limpeza diária às 03:17 UTC (autenticação) e 04:17 UTC (eventos) está ocorrendo.
