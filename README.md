@@ -726,7 +726,7 @@ Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) pa
 
 - [x] Implementar dashboard agregado.
 - [x] Definir e aplicar retenção de eventos e tentativas associadas.
-- [x] Monitorar backlog e total removido pela retenção via Micrometer/Actuator.
+- [x] Registrar backlog e total removido via Micrometer; exposição no Actuator é opt-in e restrita a operadores.
 - [x] Limitar quantidade de eventos e bytes de payload por usuário.
 - [x] Validar requisitos críticos de configuração quando `APP_ENV=production`.
 - [x] Automatizar atualização de dependências, revisão de dependências adicionadas e geração de SBOM/relatório de cobertura.
