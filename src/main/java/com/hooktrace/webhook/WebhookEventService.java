@@ -144,7 +144,7 @@ public class WebhookEventService {
     @Transactional
     public void delete(long userId, long eventId) {
         // Use the same per-owner lock as ingestion so quota reads and deletes
-        // remain serialized while the database trigger adjusts the counters.
+        // remain serialized while the application adjusts the aggregate.
         users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         WebhookEventRepository.StorageUsage usage = events.findEventStorageUsageByIdAndOwner(eventId, userId)
