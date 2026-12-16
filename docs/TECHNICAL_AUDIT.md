@@ -3,7 +3,7 @@
 **Repositório:** `devEduLucas/HookTrace_Backend`  
 **Última base auditada:** `main` em `57f78553348db78cf10aff531e6c57f0d334c767` (16/12/2026).  
 **Stack:** Java 21, Spring Boot 4.2.0, Maven 3.10.3, MySQL 8.4 e Flyway.  
-**Escopo:** código de produção, quatro migrations existentes na base, configuração, documentação, workflow CI e 17 classes de teste.
+**Escopo:** código de produção, seis migrations (V1–V6 nas branches de correção), configuração, documentação, workflows de CI/supply-chain e testes unitários/de integração de autenticação, ingestão, Replay, quotas e retenção.
 
 > **Estado das correções:** as alterações desta rodada estão organizadas em três PRs de código independentes. Todas as três execuções de CI terminaram com sucesso. As PRs permanecem abertas e ainda não foram integradas à `main`; por isso, esta auditoria distingue o estado atual da base e os resultados das branches de correção.
 
@@ -39,6 +39,7 @@ Não existe evidência suficiente para declarar o ambiente de produção pronto 
 **Correção submetida na PR #17:**
 - A migration V5 adiciona o armazenamento de query em ciphertext; V6 altera `replay_attempts.destination_url` para MEDIUMTEXT, evitando truncamento quando o masking expande URLs. O serviço mantém o limite da URL final enviada em 8 KiB.
 - Teste de regressão reproduz Replay com query acima de 2 KiB e confirma o salvamento/consulta do histórico após o envio.
+- O mascaramento de URL ocorre no mapper tanto para o detalhe da tentativa quanto para a listagem; por isso registros legados não revelam query secrets nem antes do backfill de startup.
 - `QueryStringEncryptionService` protege a query original com AES-256-GCM e subchave derivada para esse propósito.
 - A ingestão limita a query string a 8 KiB e persiste o ciphertext.
 - A inspeção mascara nomes comuns de credenciais com `[REDACTED]`.
@@ -91,7 +92,7 @@ A API deve ser atualizada para incluir explicitamente HTTP 413 (corpo/query acim
 
 ## 4. Testes
 
-Na base auditada `main`, a CI executou 61 testes sem falhas, erros ou ignorados em MySQL 8.4.
+Na base auditada `main`, a CI executou 61 testes sem falhas, erros ou ignorados em MySQL 8.4. As branches corrigidas ampliam essa suíte com casos de DNS pinning, criptografia/backfill, URL de Replay longa, quotas concorrentes e envio SMTP simulado.
 
 As três branches de correção foram testadas separadamente:
 | PR | Testes executados | Falhas | Erros | Ignorados | CI |
