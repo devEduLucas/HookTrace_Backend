@@ -45,18 +45,18 @@ class FlywayMigrationTests {
 
 
     @Test
-    void shouldSupportReplayDestinationUrlsUpToTheFinalRequestLimit() {
-        Integer columnLength = jdbcTemplate.queryForObject(
+    void shouldStoreReplayDestinationUrlsAsMediumTextToAllowMaskingExpansion() {
+        String columnType = jdbcTemplate.queryForObject(
                 """
-                SELECT character_maximum_length
+                SELECT column_type
                   FROM information_schema.columns
                  WHERE table_schema = DATABASE()
                    AND table_name = 'replay_attempts'
                    AND column_name = 'destination_url'
                 """,
-                Integer.class
+                String.class
         );
-        assertEquals(8192, columnLength);
+        assertEquals("mediumtext", columnType.toLowerCase(java.util.Locale.ROOT));
     }
 
     @Test
