@@ -28,7 +28,7 @@ Não existe evidência suficiente para declarar o ambiente de produção pronto 
 - Redirects e retries automáticos ficam desativados; permanecem limites de conexão, resposta, headers e timeout.
 - Testes cobrem respostas DNS mistas (pública + privada), uso dos endereços aprovados e recusa a um segundo hostname.
 
-**Validação:** CI da PR #17, execução [49908996196](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49908996196), terminou com sucesso: 70 testes, zero falhas, erros ou ignorados.
+**Validação mais recente:** a CI da PR #17 foi reexecutada após ampliar a capacidade do histórico de Replay e aplicar mascaramento no detalhe e na listagem de tentativas legadas. O resultado da execução [49917433687](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917433687) ainda está em andamento nesta atualização. A execução anterior com V6/long-query passou com 73 testes; a última falha conhecida foi corrigida no RowMapper de detalhe.
 
 **Limite operacional restante:** a infraestrutura ainda deve bloquear egress para loopback, redes privadas, link-local e endpoints de metadados. Pinning no cliente é uma camada de defesa, não substitui firewall/egress policy.
 
@@ -43,11 +43,11 @@ Não existe evidência suficiente para declarar o ambiente de produção pronto 
 - A ingestão limita a query string a 8 KiB e persiste o ciphertext.
 - A inspeção mascara nomes comuns de credenciais com `[REDACTED]`.
 - O Replay autorizado descriptografa a query apenas em memória, preservando os valores enviados ao destino.
-- URLs de tentativas retornadas e persistidas têm os valores reconhecidos como sensíveis mascarados.
+- URLs de tentativas retornadas e persistidas têm os valores reconhecidos como sensíveis mascarados; o read-time masking também cobre registros legados antes da execução do backfill de startup.
 - `LegacyWebhookQueryMigration` migra registros antigos em lotes e mascara URLs de tentativas históricas, com marcador para execução única por banco.
 - Testes cobrem encryption/decryption, adulteração de ciphertext, nonce novo, masking e o fluxo ponta a ponta.
 
-**Validação:** mesma execução da PR #17: 70 testes aprovados.
+**Validação:** a CI mais recente da PR #17 está reexecutando o teste de leitura mascarada de URLs legadas; veja a seção de testes para o resultado do head atual.
 
 **Limite conhecido:** mascaramento por nome de parâmetro reconhece nomes comuns (api_key, token, secret, signature etc.), mas não consegue inferir todos os nomes proprietários. A lista deve ser ampliada conforme os provedores usados pelos usuários. O replay usa a query original; o histórico visual não a revela para chaves reconhecidas.
 
@@ -72,7 +72,7 @@ Não existe evidência suficiente para declarar o ambiente de produção pronto 
 - O processo de retenção registra backlog e total removido no Micrometer. Actuator mantém health/info expostos por padrão; métricas são opt-in e exigem confirmação de acesso exclusivo a operadores.
 - Testes cobrem validação de ambiente, quotas e métricas de retenção.
 
-**Validação:** CI da PR #18, execução [49908942599](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49908942599), terminou com sucesso: 66 testes, zero falhas, erros ou ignorados.
+**Validação mais recente:** CI da PR #18, execução [49917175150](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917175150), terminou com sucesso: 73 testes, zero falhas, erros ou ignorados, incluindo dois testes do envio SMTP com JavaMailSender simulado.
 
 **Limite operacional restante:** validação de formato no startup não prova conectividade real ao SMTP, truststore/CA do banco, egress de rede, DNS público ou funcionamento do proxy. Essas verificações estão no checklist operacional.
 
@@ -96,8 +96,8 @@ Na base auditada `main`, a CI executou 61 testes sem falhas, erros ou ignorados 
 As três branches de correção foram testadas separadamente:
 | PR | Testes executados | Falhas | Erros | Ignorados | CI |
 |---|---:|---:|---:|---:|---|
-| #17 | 71 | 0 | 0 | 0 | [49913614966](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49913614966) |
-| #18 | 71 | 0 | 0 | 0 | [49914082596](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49914082596) |
+| #17 | 73* | — | — | — | [49917433687](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917433687) — em execução |
+| #18 | 73 | 0 | 0 | 0 | [49917175150](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917175150) |
 | #19 | 62 | 0 | 0 | 0 | [49909038227](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909038227) |
 
 As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V5 e todas as mudanças combinadas.
@@ -127,6 +127,8 @@ Controllers permanecem finos, regras de negócio nos serviços e persistência e
 | 5 | Defaults de banco/credenciais são de desenvolvimento | **Corrigido na PR #18 para produção.** Startup exige DB_URL/usuário/senha, MySQL remoto e `sslMode=VERIFY_IDENTITY`. Hosts privados são aceitos para redes privadas gerenciadas; loopback é rejeitado. |
 | 6 | Duplicidade/ordem de entregas de webhook e timestamp do provedor | **Sem deduplicação intencional.** Cada requisição recebida é um evento, incluindo redeliveries do provedor; esse comportamento é adequado a uma ferramenta de tracing e mantém tentativas repetidas visíveis. A ordenação atual é por recebimento no HookTrace; timestamp do provedor só deve ser acrescentado se o produto exigir esse campo/contrato. |
 | 7 | SMTP desativado por padrão pode fazer recuperação de senha parecer aceita sem envio real | **Corrigido na PR #18 para produção.** APP_ENV=production exige MAIL_ENABLED, host/porta/usuário/senha/remetente e autenticação STARTTLS. **Infra pendente:** validar entrega real, SPF/DKIM/DMARC e conectividade do provedor SMTP. |
+
+* A contagem 73 da PR #17 é a quantidade esperada a partir da execução que passou antes do último ajuste de RowMapper; o resultado definitivo deve ser atualizado quando a CI do head atual concluir.
 
 A PR #19 também corrige o risco adicional de concorrência no bucket de rate limit compartilhado por IP: teste com dez contas diferentes no mesmo IP comprova que somente as três primeiras falhas recebem 401 quando o limite é três; as restantes recebem 429.
 
