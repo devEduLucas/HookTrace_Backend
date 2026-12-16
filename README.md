@@ -119,7 +119,7 @@ Cada evento armazena:
 - Comprimento real do corpo e horário de recebimento.
 - Endpoint de captura que recebeu a requisição.
 
-O limite padrão do corpo é 1 MiB (`INGESTION_MAX_BODY_BYTES`), configurável até o limite de armazenamento `MEDIUMBLOB` do MySQL. Corpos acima do limite são rejeitados com HTTP 413 e não geram eventos.
+O limite padrão do corpo é 1 MiB (`INGESTION_MAX_BODY_BYTES`), configurável até o limite de armazenamento `MEDIUMBLOB` do MySQL. A query string tem limite de 8 KiB. Corpos ou queries acima do limite são rejeitados com HTTP 413 e não geram eventos.
 
 Headers sensíveis são identificados por trechos no nome (por exemplo, `auth`, `cookie`, `token`, `secret`, `signature`, `hmac`, `password` e `api-key`) e armazenados separadamente usando AES-256-GCM. Isso também cobre nomes específicos de provedores, como `X-Gitlab-Token`. A representação retornada pela API mostra o marcador `[ENCRYPTED]`, nunca os valores em texto puro.
 
@@ -450,7 +450,7 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 - Tratar headers, parâmetros e payloads como entrada não confiável.
 - Excluir headers hop-by-hop e criptografar valores sensíveis com AES-256-GCM; respostas de consulta mostram apenas `[ENCRYPTED]`.
 - Preservar a query string original sem decodificação ou reordenação.
-- A query string original é armazenada em texto puro; não envie credenciais, tokens ou segredos em parâmetros de URL. A criptografia de headers não protege valores colocados na URL.
+- A query string original é armazenada como ciphertext AES-256-GCM. A inspeção mascara nomes comuns de parâmetros de credenciais; o Replay autorizado descriptografa o valor somente em memória. Nomes de parâmetros proprietários podem exigir inclusão na lista de mascaramento.
 - Evitar registrar tokens, credenciais ou payloads em logs.
 - Definir políticas de retenção e exclusão; o backend aplica a retenção configurada por EVENT_RETENTION_DAYS (90 dias por padrão).
 
@@ -458,7 +458,7 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 
 Replay cria um risco de **Server-Side Request Forgery (SSRF)**. A implementação aceita somente HTTP/HTTPS (HTTPS por padrão), rejeita credenciais embutidas na URL, `localhost`, hostnames locais, loopback, redes privadas, link-local, multicast, faixas reservadas, IPv6 de transição/6to4 e endereços de metadados quando resolvidos. A política de destino é verificada ao salvar e novamente antes do envio. Redirects e proxies do sistema são desativados; há timeout de conexão/chamada e corpo de resposta limitado.
 
-**Limitação que exige atenção:** a validação DNS e a resolução interna feita pelo `HttpClient` são etapas separadas, portanto ainda existe uma janela teórica de DNS rebinding. Em produção, aplique também firewall/egress policy para impedir conexões do serviço a redes privadas, link-local e metadados. Para instalações que precisem chamar hosts fixos, configure uma allowlist de destinos na infraestrutura. Não habilite `REPLAY_ALLOW_PRIVATE_ADDRESSES` em produção. Headers sensíveis capturados são descriptografados apenas em memória e encaminhados ao destino escolhido para reproduzir a chamada original; credenciais internas do HookTrace nunca são adicionadas.
+**Defesa em profundidade:** o cliente de Replay usa os endereços IP que passaram pela política de destino, sem uma segunda resolução DNS, preservando o hostname original para SNI e validação TLS. Em produção, mantenha também firewall/egress policy para impedir conexões a redes privadas, loopback, link-local e metadados. Não habilite `REPLAY_ALLOW_PRIVATE_ADDRESSES` em produção. Headers sensíveis e query strings protegidas são descriptografados apenas em memória e encaminhados ao destino escolhido; credenciais internas do HookTrace nunca são adicionadas.
 
 ### IP do cliente e proxies reversos
 
@@ -490,12 +490,10 @@ Não confie em `X-Forwarded-For` sem controlar o proxy que o encaminha. A estrat
 - O cadastro retorna HTTP 409 quando o e-mail já existe, o que permite inferir se uma conta está cadastrada.
 - A quota configurável limita quantidade de eventos e bytes de payload por usuário; ela não representa uma quota exata de bytes totais do banco (headers, índices e overhead não entram no cálculo).
 - A lista de nomes de parâmetros de query mascarados cobre nomes comuns de credenciais, mas deve ser ampliada para provedores específicos utilizados pelo produto.
-- Defina `INGESTION_ENCRYPTION_KEY` própria e mantenha-a estável com backup seguro. Trocar essa chave sem recriptografar os registros anteriores impede a leitura dos headers já armazenados.
-- Configure `DB_PASSWORD` com segredo de produção; os valores padrão no YAML e no `.env.example` são apenas para desenvolvimento local.
-- Configure limite de tamanho de requisição também no proxy de entrada, inclusive para as rotas JSON.
-- O repositório ainda não inclui Dependabot nem uma verificação automatizada de vulnerabilidades de dependências.
+- Configure três segredos independentes e estáveis em produção: `JWT_SECRET`, `INGESTION_ENCRYPTION_KEY` e `INGESTION_QUERY_ENCRYPTION_KEY`. Cada chave de criptografia deve possuir pelo menos 32 bytes e backup seguro; trocar uma chave sem recriptografar os registros correspondentes impede a leitura dos dados históricos.
+- Configure `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` para MySQL gerenciado com TLS; não reutilize os valores padrão locais.
+- Configure limites de tamanho de requisição também no proxy de entrada, inclusive para as rotas JSON.
 - O access JWT permanece válido até expirar após logout ou redefinição de senha; a expiração de 15 minutos limita, mas não elimina, essa janela.
-- Replay ainda não existe. Sua implementação exige proteção SSRF na camada de backend, incluindo resolução DNS, endereços privados/reservados, redirecionamentos e timeouts.
 
 ### CORS e SMTP
 
