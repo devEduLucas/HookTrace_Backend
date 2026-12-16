@@ -134,6 +134,54 @@ class ReplayDashboardTests {
         }
     }
 
+
+    @Test
+    void shouldPersistReplayHistoryForAQueryStringLongerThanTheLegacyDestinationColumn() throws Exception {
+        String accessToken = registerAndLogin();
+        EndpointFixture endpoint = createEndpoint(accessToken);
+        String rawQuery = "reference=" + "x".repeat(2500);
+
+        try (ReplayReceiver receiver = ReplayReceiver.start()) {
+            mockMvc.perform(put("/api/v1/endpoints/" + endpoint.id() + "/destination")
+                            .header("Authorization", "Bearer " + accessToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"destinationUrl":"http://127.0.0.1:%d/receive"}
+                                    """.formatted(receiver.port())))
+                    .andExpect(status().isOk());
+
+            String captured = mockMvc.perform(post("/api/v1/ingest/" + endpoint.publicToken())
+                            .with(request -> {
+                                request.setQueryString(rawQuery);
+                                return request;
+                            })
+                            .contentType(MediaType.TEXT_PLAIN)
+                            .content("long-query-replay"))
+                    .andExpect(status().isAccepted())
+                    .andReturn().getResponse().getContentAsString();
+            long eventId = ((Number) JsonPath.read(captured, "$.eventId")).longValue();
+
+            String replay = mockMvc.perform(post("/api/v1/events/" + eventId + "/replay")
+                            .header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.successful").value(true))
+                    .andReturn().getResponse().getContentAsString();
+
+            String destinationUrl = JsonPath.read(replay, "$.destinationUrl");
+            String expectedUrl = "http://127.0.0.1:" + receiver.port() + "/receive?" + rawQuery;
+            assertEquals(expectedUrl, destinationUrl);
+            assertTrue(destinationUrl.length() > 2048);
+            assertTrue(receiver.receivedRequest().get(5, TimeUnit.SECONDS)
+                    .startsWith("POST /receive?" + rawQuery + " "));
+
+            mockMvc.perform(get("/api/v1/events/" + eventId + "/replays?page=0&size=25")
+                            .header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].destinationUrl").value(expectedUrl));
+        }
+    }
+
     @Test
     void shouldRejectLocalhostReplayDestinations() throws Exception {
         String accessToken = registerAndLogin();

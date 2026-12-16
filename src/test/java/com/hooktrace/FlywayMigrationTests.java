@@ -43,6 +43,22 @@ class FlywayMigrationTests {
         );
     }
 
+
+    @Test
+    void shouldSupportReplayDestinationUrlsUpToTheFinalRequestLimit() {
+        Integer columnLength = jdbcTemplate.queryForObject(
+                """
+                SELECT character_maximum_length
+                  FROM information_schema.columns
+                 WHERE table_schema = DATABASE()
+                   AND table_name = 'replay_attempts'
+                   AND column_name = 'destination_url'
+                """,
+                Integer.class
+        );
+        assertEquals(8192, columnLength);
+    }
+
     @Test
     void shouldAddReplayResponseTruncationColumn() {
         Integer columnCount = jdbcTemplate.queryForObject(
