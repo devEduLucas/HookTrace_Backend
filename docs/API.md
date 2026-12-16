@@ -273,7 +273,9 @@ eventsByDay includes zero-count days in the selected period. The API returns up 
 | REPLAY_RATE_LIMIT_WINDOW | PT1M | Replay rate-limit window. |
 | EVENT_RETENTION_DAYS | 90 | Delete events and their Replay attempts after this many days; 0 disables automatic retention. |
 | EVENT_STORAGE_MAX_EVENTS_PER_USER | 100000 | Maximum number of stored events per user. |
-| EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER | 1073741824 | Maximum cumulative raw payload bytes per user (1 GiB); excludes headers and DB overhead. |
+| Per-user storage usage is maintained through an indexed aggregate counter and adjusted in the same database transaction for ingestion, event deletion, endpoint deletion and retention cleanup.
+
+EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER | 1073741824 | Maximum cumulative raw payload bytes per user (1 GiB); excludes headers and DB overhead. |
 | APP_ENV | local | Set to production to enable startup validation of required secrets, SMTP, HTTPS, CORS and Replay settings. |
 | INGESTION_QUERY_ENCRYPTION_KEY | derived locally | Independent stable AES-256-GCM key for original query strings; required explicitly in production. |
 | DB_URL | local MySQL | Production JDBC URL must use MySQL TLS with sslMode=VERIFY_IDENTITY. |
