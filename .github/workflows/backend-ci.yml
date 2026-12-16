@@ -18,7 +18,8 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4
+        # Docker Official Image mirrored on Amazon ECR Public to avoid Docker Hub token throttling.
+        image: public.ecr.aws/docker/library/mysql:8.4.13
         env:
           MYSQL_DATABASE: hooktrace_db
           MYSQL_USER: hooktrace
