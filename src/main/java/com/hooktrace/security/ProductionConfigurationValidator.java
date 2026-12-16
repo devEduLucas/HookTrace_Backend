@@ -195,7 +195,8 @@ public class ProductionConfigurationValidator {
         try {
             URI uri = URI.create(value);
             if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                    || uri.getUserInfo() != null || uri.getFragment() != null) {
+                    || uri.getUserInfo() != null || uri.getFragment() != null
+                    || isLocalHost(uri.getHost())) {
                 errors.add(name + " deve ser uma URL HTTPS pública, sem credenciais ou fragmento.");
             }
         } catch (IllegalArgumentException exception) {
