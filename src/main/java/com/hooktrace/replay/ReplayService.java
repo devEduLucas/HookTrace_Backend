@@ -3,6 +3,7 @@ package com.hooktrace.replay;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.URI;
+import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
 import java.time.Instant;
@@ -200,7 +201,10 @@ public class ReplayService {
     private static String classifyNetworkError(Throwable exception) {
         Throwable current = exception;
         while (current != null) {
-            if (current instanceof HttpTimeoutException) return "UPSTREAM_TIMEOUT";
+            if (current instanceof HttpTimeoutException || current instanceof SocketTimeoutException
+                    || current instanceof org.apache.hc.client5.http.ConnectTimeoutException) {
+                return "UPSTREAM_TIMEOUT";
+            }
             if (current instanceof UnknownHostException) return "DESTINATION_DNS_FAILED";
             if (current instanceof ConnectException) return "DESTINATION_UNREACHABLE";
             current = current.getCause();
