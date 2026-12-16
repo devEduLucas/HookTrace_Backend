@@ -456,8 +456,7 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 - Aplicar limite de corpo (padrão 1 MiB) e rejeitar payload excessivo antes de persistir.
 - Tratar headers, parâmetros e payloads como entrada não confiável.
 - Excluir headers hop-by-hop e criptografar valores sensíveis com AES-256-GCM; respostas de consulta mostram apenas `[ENCRYPTED]`.
-- Preservar a query string original sem decodificação ou reordenação; armazená-la criptografada em repouso com AES-256-GCM.
-- A query string original é armazenada como ciphertext AES-256-GCM. A inspeção mascara nomes comuns de parâmetros de credenciais; o Replay autorizado descriptografa o valor somente em memória. Nomes de parâmetros proprietários podem exigir inclusão na lista de mascaramento.
+- Preservar a query string original sem decodificação ou reordenação, armazená-la criptografada em repouso com AES-256-GCM e mascarar nomes comuns de parâmetros de credenciais na inspeção. O Replay autorizado descriptografa o valor somente em memória; nomes proprietários podem exigir inclusão na lista de mascaramento.
 - Evitar registrar tokens, credenciais ou payloads em logs.
 - Definir políticas de retenção e exclusão; o backend aplica a retenção configurada por EVENT_RETENTION_DAYS (90 dias por padrão).
 
@@ -655,6 +654,8 @@ HookTrace_Backend/
 A lista integral de classes de produção e testes pode ser consultada diretamente no repositório; a árvore acima resume os módulos para evitar que a documentação fique desatualizada a cada novo teste.
 
 ---
+
+Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) para configurar secrets, SMTP, MySQL/TLS, proxy, egress e observabilidade no provedor de hospedagem.
 
 ## 11. Roadmap
 
