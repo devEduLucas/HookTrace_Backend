@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import com.hooktrace.security.AuthRateLimiter;
+import com.hooktrace.security.RateLimitExceededException;
 import com.hooktrace.security.RefreshTokenRepository;
 import com.hooktrace.security.TokenDigests;
 import com.hooktrace.user.AuthService;
@@ -61,7 +62,7 @@ public class PasswordResetService {
         this.resetBaseUrl = resetBaseUrl;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = RateLimitExceededException.class)
     public void requestReset(String submittedEmail, String clientIp) {
         String email = AuthService.normalize(submittedEmail);
         rateLimiter.ensurePasswordResetAllowed(email, clientIp);
