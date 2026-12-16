@@ -118,7 +118,14 @@ public class WebhookEndpointService {
         users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         WebhookEndpoint endpoint = getOwnedEndpoint(userId, endpointId);
-        events.deleteAllByEndpointId(endpointId);
+        WebhookEventRepository.StorageUsage usage =
+                events.findStorageUsageByEndpointAndOwner(endpointId, userId);
+        int deletedEvents = events.deleteAllByEndpointId(endpointId);
+        if (deletedEvents != usage.eventCount()) {
+            throw new IllegalStateException(
+                    "A quantidade de eventos removidos não corresponde ao agregado de armazenamento.");
+        }
+        events.decreaseStorageUsage(userId, usage.eventCount(), usage.payloadBytes());
         endpoints.delete(endpoint);
     }
 
