@@ -1,6 +1,7 @@
 package com.hooktrace.security;
 
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -15,6 +16,8 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -22,6 +25,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
@@ -41,8 +45,28 @@ public class SecurityConfig {
                 .build();
     }
 
+    /**
+     * Actuator has a dedicated boundary: health remains public, metrics require
+     * operator Basic authentication, and all other Actuator routes are denied
+     * even when a wildcard exposure is accidentally configured.
+     */
     @Bean
     @Order(2)
+    SecurityFilterChain actuatorFilterChain(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/actuator/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/metrics", "/actuator/metrics/**").hasRole("OPERATOR")
+                        .anyRequest().denyAll())
+                .httpBasic(Customizer.withDefaults())
+                .build();
+    }
+
+    @Bean
+    @Order(3)
     SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
         return http
                 .cors(Customizer.withDefaults())
@@ -56,12 +80,35 @@ public class SecurityConfig {
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset",
-                                "/actuator/health/**",
                                 "/error"
                         ).permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();
+    }
+
+    /**
+     * Missing credentials deliberately produce an unguessable process-local
+     * account, so opt-in metrics exposure remains inaccessible by default.
+     */
+    @Bean
+    UserDetailsService metricsOperatorUserDetailsService(
+            PasswordEncoder passwordEncoder,
+            @Value("${management.metrics.operator.username:}") String configuredUsername,
+            @Value("${management.metrics.operator.password:}") String configuredPassword
+    ) {
+        String username = configuredUsername.isBlank()
+                ? "metrics-" + UUID.randomUUID()
+                : configuredUsername;
+        String password = configuredPassword.isBlank()
+                ? UUID.randomUUID() + "-" + UUID.randomUUID()
+                : configuredPassword;
+        return new InMemoryUserDetailsManager(
+                User.withUsername(username)
+                        .password(passwordEncoder.encode(password))
+                        .roles("OPERATOR")
+                        .build()
+        );
     }
 
     @Bean
