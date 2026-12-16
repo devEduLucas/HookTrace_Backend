@@ -16,7 +16,7 @@ Legenda: **Bug confirmado** = comportamento incorreto demonstrável; **Risco** =
 - **Descrição:** O fluxo de recuperação verificava o limite e incrementava os buckets de conta/IP, mas não repetia a verificação depois do upsert. Requisições concorrentes podiam passar na verificação inicial antes de disputar a atualização no MySQL e todas continuarem para a criação/envio de tokens. Ingestão, replay e cadastro já utilizavam a sequência verificar → incrementar atomicamente → verificar.
 - **Impacto:** Sob concorrência, o limite configurado de solicitações de recuperação podia ser ultrapassado, permitindo abuso de envio de e-mails e consumo de recursos.
 - **Correção objetiva:** Reutilizar a sequência atômica de `consume` para os buckets de conta e IP, preservando as durações de janela e bloqueio configuradas. Fazer a transação de `requestReset` confirmar o contador quando a exceção 429 for lançada, sem criar token nem enviar e-mail.
-- **Aplicada:** **Sim**, na branch desta auditoria. Incluído teste de integração concorrente com dez requisições simultâneas e limite de três.
+- **Aplicada:** **Sim**, integrada à `main` pela PR #11. Incluído teste de integração concorrente com dez requisições simultâneas e limite de três; a execução completa da CI da PR terminou com sucesso.
 
 ### 1.2 Query string pode carregar credenciais em texto claro
 - **Severidade:** Alta.
@@ -82,14 +82,14 @@ Legenda: **Bug confirmado** = comportamento incorreto demonstrável; **Risco** =
 - **Descrição:** A execução #42, no commit auditado, falhou ao baixar a distribuição Maven do endereço configurado em `repo.maven.apache.org`. O log termina em `wget: Failed to fetch ... apache-maven-3.10.3-bin.zip`; o comando `clean verify` não chegou a executar. Portanto, essa execução não comprova falha de compilação ou de testes.
 - **Impacto:** A branch principal ficou sem uma validação automatizada confiável após a integração da PR #10.
 - **Correção objetiva:** Usar a distribuição oficial do Maven 3.10.3 no CDN oficial do Apache e repetir o workflow.
-- **Aplicada:** **Sim**, na branch desta auditoria. A aprovação ainda depende da execução da CI da PR.
+- **Aplicada:** **Sim**, integrada à `main` pela PR #11. A CI subsequente terminou com sucesso.
 
 ### 3.2 Qualidade e cobertura observadas
 - **Severidade:** Baixa (observação).
 - **Localização:** 16 classes em `src/test/java`, incluindo `WebhookIngestionTests`, `ReplayCoverageTests`, `ReplayDashboardTests`, `HardeningTests`, `AuthSecurityFeaturesTests`, `FlywayMigrationTests` e `ForwardedIpSecurityTests`.
 - **Descrição:** A suíte usa Spring Boot/MockMvc, banco MySQL real no workflow e servidores HTTP locais para testar Replay. Há verificações de persistência, isolamento por proprietário, criptografia de headers, truncamento de resposta, redirects, timeouts, rate limit concorrente de cadastro, rotação de refresh token, migrações e retenção. Os mocks observados isolam principalmente o envio de e-mail; não substituem os repositórios nem a lógica de domínio central.
 - **Limitações:** `HooktraceBackendApplicationTests.contextLoads` (linha 10) é apenas um smoke test. Não foram encontrados testes que definam a política de duplicidade/ordem do provedor, a exposição de segredos na query string ou DNS rebinding. Esses casos precisam de requisitos e, depois, testes específicos.
-- **Aplicada:** **Sim**, foi adicionado `PasswordResetRateLimitConcurrencyTests` para o bug identificado em 1.1. A execução da suíte completa ainda aguarda CI.
+- **Aplicada:** **Sim**, foi adicionado `PasswordResetRateLimitConcurrencyTests` para o bug identificado em 1.1. A suíte completa executou com sucesso na CI da PR #11 (run `49889818531`).
 
 ## 4. Endpoints incorretos
 
@@ -110,7 +110,7 @@ Legenda: **Bug confirmado** = comportamento incorreto demonstrável; **Risco** =
 1. **Alta —** Corrigir o rate limit concorrente de recuperação de senha. **Aplicado**, com teste de integração.
 2. **Alta —** Tratar DNS rebinding no caminho de Replay, combinando transporte com egress controls. **Pendente**.
 3. **Alta —** Definir proteção para credenciais eventualmente presentes na query string. **Pendente de decisão de produto**.
-4. **Alta —** Recuperar a confiabilidade da CI; a falha #42 ocorreu no download do Maven, antes dos testes. **Correção do wrapper aplicada; CI pendente**.
+4. **Alta —** Recuperar a confiabilidade da CI; a falha #42 ocorreu no download do Maven, antes dos testes. **Correção do wrapper aplicada e validada pela CI verde da PR #11.**
 5. **Média —** Separar e manter estável a chave de criptografia dos headers ao rotacionar JWT. **Pendente de configuração operacional**.
 
 ## Pontos que precisam de confirmação do time
@@ -124,6 +124,6 @@ Legenda: **Bug confirmado** = comportamento incorreto demonstrável; **Risco** =
 
 ## Limitações da auditoria
 
-- A execução #42 não compilou nem executou testes porque o bootstrap do Maven falhou no download. Não afirmo que a suíte está verde.
-- As correções desta entrega estão isoladas em branch; não houve alteração direta na `main`.
-- A CI da Pull Request é a validação final necessária para confirmar compilação e execução do teste concorrente em MySQL 8.4.
+- A execução #42 não compilou nem executou testes porque o bootstrap do Maven falhou no download. A falha foi resolvida na PR #11.
+- A PR #11 foi integrada à `main` no commit `99fb8343d7f0e82fd9287d20902bf6024488413e`.
+- A execução de CI `49889818531` terminou com sucesso, incluindo a etapa `Build and run tests` e o ambiente MySQL 8.4.
