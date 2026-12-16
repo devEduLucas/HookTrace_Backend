@@ -20,6 +20,7 @@ public class LegacyWebhookQueryMigration implements ApplicationRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(LegacyWebhookQueryMigration.class);
     private static final int BATCH_SIZE = 500;
+    private static final String MIGRATION_KEY = "encrypted-webhook-query-strings-v1";
 
     private final JdbcTemplate jdbcTemplate;
     private final QueryStringEncryptionService queryEncryption;
@@ -34,8 +35,21 @@ public class LegacyWebhookQueryMigration implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        Integer completed = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM hooktrace_data_migrations WHERE migration_key = ?",
+                Integer.class,
+                MIGRATION_KEY
+        );
+        if (completed != null && completed > 0) {
+            return;
+        }
+
         int migratedQueries = encryptLegacyQueries();
         int sanitizedReplayUrls = sanitizeLegacyReplayUrls();
+        jdbcTemplate.update(
+                "INSERT INTO hooktrace_data_migrations (migration_key, completed_at) VALUES (?, UTC_TIMESTAMP(6))",
+                MIGRATION_KEY
+        );
         if (migratedQueries > 0 || sanitizedReplayUrls > 0) {
             LOGGER.info("Completed legacy query protection: {} event queries encrypted, {} Replay URLs masked.",
                     migratedQueries, sanitizedReplayUrls);
