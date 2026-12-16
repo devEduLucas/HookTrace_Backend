@@ -113,8 +113,8 @@ public class WebhookEndpointService {
     @Transactional
     public void delete(Long userId, Long endpointId) {
         // Serialize endpoint deletion with ingestion for this owner. Delete the
-        // child events explicitly so the storage-accounting trigger can update
-        // the aggregate before the endpoint row itself is removed.
+        // child events explicitly so the application can update the aggregate
+        // before the endpoint row itself is removed.
         users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         WebhookEndpoint endpoint = getOwnedEndpoint(userId, endpointId);
