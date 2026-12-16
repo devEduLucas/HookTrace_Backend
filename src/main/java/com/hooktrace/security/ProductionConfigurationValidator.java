@@ -88,6 +88,16 @@ public class ProductionConfigurationValidator {
             errors.add("REPLAY_ALLOW_PRIVATE_ADDRESSES deve permanecer false em produção.");
         }
 
+        String managementExposure = environment.getProperty(
+                "MANAGEMENT_WEB_EXPOSURE", "health,info");
+        boolean metricsExposed = java.util.Arrays.stream(managementExposure.split(","))
+                .map(String::trim)
+                .anyMatch("metrics"::equalsIgnoreCase);
+        if (metricsExposed
+                && !Boolean.parseBoolean(environment.getProperty("MANAGEMENT_METRICS_OPERATOR_ONLY", "false"))) {
+            errors.add("MANAGEMENT_METRICS_OPERATOR_ONLY deve ser true quando Actuator metrics estiver exposto.");
+        }
+
         String forwardedStrategy = environment.getProperty(
                 "SERVER_REQUEST_HEADER_FORWARDED_STRATEGY", "web-server");
         if (!"web-server".equalsIgnoreCase(forwardedStrategy)) {
