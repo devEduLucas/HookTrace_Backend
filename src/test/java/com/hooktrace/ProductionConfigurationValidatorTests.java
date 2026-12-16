@@ -87,6 +87,20 @@ class ProductionConfigurationValidatorTests {
     }
 
     @Test
+    void shouldRejectMetricsOperatorPasswordLongerThanBcryptInputLimit() {
+        MockEnvironment environment = validEnvironment()
+                .withProperty("MANAGEMENT_WEB_EXPOSURE", "health,info,metrics")
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_USERNAME", "metrics-operator")
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_PASSWORD", "x".repeat(73));
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> validator(environment).validateProductionConfiguration()
+        );
+        assertTrue(exception.getMessage().contains("72 bytes"));
+    }
+
+    @Test
     void shouldRequireDedicatedOperatorCredentialsWhenWildcardExposesActuator() {
         MockEnvironment environment = validEnvironment()
                 .withProperty("MANAGEMENT_WEB_EXPOSURE", "*")
