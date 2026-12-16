@@ -65,10 +65,12 @@ public class ReplayService {
                 && !request.destinationUrl().isBlank()
                 ? request.destinationUrl()
                 : event.configuredDestinationUrl();
-        URI baseDestination = destinationPolicy.validate(configuredDestination);
+        OutboundUrlPolicy.ValidatedDestination validatedDestination =
+                destinationPolicy.validateDestination(configuredDestination);
 
         String method = normalizeMethod(event.httpMethod());
-        URI requestUri = appendCapturedQuery(baseDestination, event.rawQueryString());
+        URI requestUri = appendCapturedQuery(validatedDestination.uri(), event.rawQueryString());
+        OutboundUrlPolicy.ValidatedDestination replayDestination = validatedDestination.withUri(requestUri);
         rateLimiter.consumeReplay(ownerId);
 
         Map<String, List<String>> requestHeaders = new LinkedHashMap<>(event.headers());
