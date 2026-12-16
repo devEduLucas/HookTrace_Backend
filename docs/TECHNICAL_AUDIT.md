@@ -140,6 +140,7 @@ A PR #19 também corrige o risco adicional de concorrência no bucket de rate li
 
 - [PR #21 — limpeza dos dois workflows OSV acidentalmente adicionados à main](https://github.com/devEduLucas/HookTrace_Backend/pull/21) — aberta, CI verde; deve ser integrada antes da PR #20 para remover o conflito de arquivos.
 - [PR #22 — validação temporária da configuração de métricas](https://github.com/devEduLucas/HookTrace_Backend/pull/22) — fechada após CI verde; não é uma PR de implementação e não deve ser mesclada.
+- [PR #23 — validação temporária do pipeline OSV/SBOM](https://github.com/devEduLucas/HookTrace_Backend/pull/23) — fechada sem merge após validação de 61 testes, SBOM com 111 componentes e SARIF sem achados.
 
 Nenhuma PR de implementação foi integrada à `main` sem autorização do responsável.
 
