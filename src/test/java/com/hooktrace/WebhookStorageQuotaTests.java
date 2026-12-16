@@ -3,7 +3,6 @@ package com.hooktrace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -185,7 +184,9 @@ class WebhookStorageQuotaTests {
         String endpoint = mockMvc.perform(post("/api/v1/endpoints")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\\"name\\":\\"Second quota endpoint\\"}"))
+                        .content("""
+                                {"name":"Second quota endpoint"}
+                                """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String captureUrl = JsonPath.read(endpoint, "$.captureUrl");
