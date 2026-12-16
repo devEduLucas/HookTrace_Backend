@@ -1,4 +1,4 @@
-name: OSV-Scanner PR Scan
+name: OSV-Scanner PR SBOM Scan
 
 on:
   pull_request:
@@ -14,14 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  scan-pr-diff:
-    name: Scan dependency manifest changes
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.7.1
-    permissions:
-      actions: read
-      security-events: write
-      contents: read
-
   build-sbom:
     name: Build resolved Maven dependency SBOM
     runs-on: ubuntu-latest
