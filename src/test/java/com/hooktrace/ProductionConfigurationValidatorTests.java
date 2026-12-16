@@ -46,6 +46,22 @@ class ProductionConfigurationValidatorTests {
     }
 
     @Test
+    void shouldRequireOperatorOnlyAccessBeforeExposingActuatorMetrics() {
+        MockEnvironment environment = validEnvironment()
+                .withProperty("MANAGEMENT_WEB_EXPOSURE", "health,info,metrics");
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> validator(environment).validateProductionConfiguration()
+        );
+        assertTrue(exception.getMessage().contains("MANAGEMENT_METRICS_OPERATOR_ONLY"));
+
+        assertDoesNotThrow(() -> validator(environment
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_ONLY", "true"))
+                .validateProductionConfiguration());
+    }
+
+    @Test
     void shouldRejectInsecureCorsAndReplaySettings() {
         MockEnvironment environment = validEnvironment()
                 .withProperty("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
