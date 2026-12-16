@@ -41,6 +41,7 @@ spring:
     validate-on-migrate: true
 
 app:
+  environment: ${APP_ENV:local}
   ingest:
     base-url: ${APP_INGEST_BASE_URL:http://localhost:8080/api/v1/ingest}
     max-body-bytes: ${INGESTION_MAX_BODY_BYTES:1048576}
@@ -48,6 +49,9 @@ app:
     rate-limit:
       max-requests: ${INGESTION_RATE_LIMIT_MAX_REQUESTS:120}
       window: ${INGESTION_RATE_LIMIT_WINDOW:PT1M}
+    storage-quota:
+      max-events-per-user: ${EVENT_STORAGE_MAX_EVENTS_PER_USER:100000}
+      max-payload-bytes-per-user: ${EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER:1073741824}
   endpoints:
     max-per-user: ${ENDPOINTS_MAX_PER_USER:50}
   replay:
@@ -111,7 +115,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
   endpoint:
     health:
       probes:
