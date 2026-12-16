@@ -68,17 +68,29 @@ public class WebhookEventRepository {
         return generatedId.longValue();
     }
 
+    /**
+     * Reads the transactionally maintained aggregate instead of scanning all
+     * webhook events on every ingestion request.
+     */
     public StorageUsage findStorageUsageByOwner(long ownerId) {
-        return jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) AS event_count,
-                       COALESCE(SUM(event.content_length), 0) AS payload_bytes
-                  FROM webhook_events event
-                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
-                 WHERE endpoint.user_id = ?
+        List<StorageUsage> rows = jdbcTemplate.query("""
+                SELECT event_count, payload_bytes
+                  FROM webhook_user_storage_usage
+                 WHERE user_id = ?
                 """, (resultSet, rowNumber) -> new StorageUsage(
                 resultSet.getLong("event_count"),
                 resultSet.getLong("payload_bytes")
         ), ownerId);
+        return rows.isEmpty() ? new StorageUsage(0, 0) : rows.getFirst();
+    }
+
+    /**
+     * Deletes the endpoint's events while the endpoint row still exists, so
+     * the storage-accounting delete trigger can resolve the owning user.
+     * Replay attempts are removed by the event foreign-key cascade.
+     */
+    public int deleteAllByEndpointId(long endpointId) {
+        return jdbcTemplate.update("DELETE FROM webhook_events WHERE endpoint_id = ?", endpointId);
     }
 
     public Instant findReceivedAt(long eventId) {
