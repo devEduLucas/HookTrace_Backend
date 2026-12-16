@@ -103,7 +103,7 @@ As três branches de correção foram testadas separadamente:
 
 As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V6 e todas as mudanças combinadas.
 
-A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia. A configuração final removeu a varredura POM redundante e usa o SBOM CycloneDX gerado pelo Maven (111 componentes na validação) em cada PR, em push para main e semanalmente. O pipeline SBOM foi validado na PR temporária #23 (fechada sem merge): OSV leu 111 packages, publicou SARIF e o artefato não continha resultados de vulnerabilidade naquele snapshot. O build dessa validação gerou JaCoCo e SBOMs JSON/XML. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
+A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia. A configuração final removeu a varredura POM redundante e usa o SBOM CycloneDX gerado pelo Maven em cada PR, em push para main e semanalmente. O pipeline foi validado na PR temporária #23 (fechada sem merge), com 111 componentes da base, e novamente na PR temporária #25 (fechada sem merge), combinando o novo dependency `httpclient5` da PR #17 com o POM/plugins da PR #20: o SBOM gerou 114 componentes, incluiu `org.apache.httpcomponents.client5:httpclient5:5.6.5`, e OSV leu 114 packages, publicou SARIF sem achados de vulnerabilidade nesse snapshot. Os dois builds validaram JaCoCo e SBOM JSON/XML. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
 
 ## 5. Arquitetura e qualidade
 
@@ -142,7 +142,9 @@ A PR #19 também corrige o risco adicional de concorrência no bucket de rate li
 
 - [PR #21 — limpeza dos dois workflows OSV acidentalmente adicionados à main](https://github.com/devEduLucas/HookTrace_Backend/pull/21) — aberta, CI verde; deve ser integrada antes da PR #20 para remover o conflito de arquivos.
 - [PR #22 — validação temporária da configuração de métricas](https://github.com/devEduLucas/HookTrace_Backend/pull/22) — fechada após CI verde; não é uma PR de implementação e não deve ser mesclada.
-- [PR #23 — validação temporária do pipeline OSV/SBOM](https://github.com/devEduLucas/HookTrace_Backend/pull/23) — fechada sem merge após validação de 61 testes, SBOM com 111 componentes e SARIF sem achados.
+- [PR #23 — validação temporária do pipeline OSV/SBOM base](https://github.com/devEduLucas/HookTrace_Backend/pull/23) — fechada sem merge após validação de 61 testes e SBOM com 111 componentes.
+- [PR #24 — primeira tentativa de validação combinada](https://github.com/devEduLucas/HookTrace_Backend/pull/24) — fechada sem merge devido conflito com os workflows temporários de main; substituída pela #25.
+- [PR #25 — validação combinada de httpclient5 + SBOM](https://github.com/devEduLucas/HookTrace_Backend/pull/25) — fechada sem merge após 61 testes e scan OSV de 114 packages, com SARIF sem achados nesse snapshot.
 
 Nenhuma PR de implementação foi integrada à `main` sem autorização do responsável.
 
