@@ -58,6 +58,10 @@ class ActuatorMetricsSecurityTests {
                 .andExpect(result -> org.junit.jupiter.api.Assertions.assertNotEquals(
                         401, result.getResponse().getStatus()));
 
+        mockMvc.perform(get("/actuator/info"))
+                .andExpect(result -> org.junit.jupiter.api.Assertions.assertNotEquals(
+                        401, result.getResponse().getStatus()));
+
         mockMvc.perform(get("/actuator/beans")
                         .with(httpBasic(
                                 "test-metrics-operator",
