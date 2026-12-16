@@ -99,9 +99,12 @@ public class ProductionConfigurationValidator {
             if (!operatorUsername.isBlank() && operatorUsername.length() < 3) {
                 errors.add("MANAGEMENT_METRICS_OPERATOR_USERNAME deve possuir ao menos 3 caracteres.");
             }
-            if (!operatorPassword.isBlank()
-                    && operatorPassword.getBytes(StandardCharsets.UTF_8).length < 32) {
+            int operatorPasswordBytes = operatorPassword.getBytes(StandardCharsets.UTF_8).length;
+            if (!operatorPassword.isBlank() && operatorPasswordBytes < 32) {
                 errors.add("MANAGEMENT_METRICS_OPERATOR_PASSWORD deve possuir pelo menos 32 bytes.");
+            }
+            if (!operatorPassword.isBlank() && operatorPasswordBytes > 72) {
+                errors.add("MANAGEMENT_METRICS_OPERATOR_PASSWORD não pode exceder 72 bytes (limite do BCrypt).");
             }
         }
 
