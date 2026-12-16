@@ -92,7 +92,7 @@ public class ProductionConfigurationValidator {
                 "MANAGEMENT_WEB_EXPOSURE", "health,info");
         boolean metricsExposed = java.util.Arrays.stream(managementExposure.split(","))
                 .map(String::trim)
-                .anyMatch("metrics"::equalsIgnoreCase);
+                .anyMatch(endpoint -> "*".equals(endpoint) || "metrics".equalsIgnoreCase(endpoint));
         if (metricsExposed
                 && !Boolean.parseBoolean(environment.getProperty("MANAGEMENT_METRICS_OPERATOR_ONLY", "false"))) {
             errors.add("MANAGEMENT_METRICS_OPERATOR_ONLY deve ser true quando Actuator metrics estiver exposto.");
