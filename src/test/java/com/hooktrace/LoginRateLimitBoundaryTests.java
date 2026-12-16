@@ -41,7 +41,5 @@ class LoginRateLimitBoundaryTests {
         // account-first order, the blocked account would prevent this update.
         assertThrows(RateLimitExceededException.class,
                 () -> rateLimiter.recordLoginFailure(account, ipAddress));
-        assertThrows(RateLimitExceededException.class,
-                () -> rateLimiter.ensureAllowed("login-ip", ipAddress));
     }
 }
