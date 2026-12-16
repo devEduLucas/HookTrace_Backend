@@ -57,3 +57,15 @@ jobs:
           JWT_SECRET: ci-only-secret-not-for-production-0123456789
           CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
           MAIL_ENABLED: "false"
+
+      - name: Upload coverage and SBOM reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-quality-reports
+          path: |
+            target/site/jacoco/
+            target/bom.json
+            target/bom.xml
+          if-no-files-found: warn
+          retention-days: 30
