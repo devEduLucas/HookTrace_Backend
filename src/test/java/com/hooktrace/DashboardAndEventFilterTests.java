@@ -74,7 +74,7 @@ class DashboardAndEventFilterTests {
 
         mockMvc.perform(get("/api/v1/events")
                         .header("Authorization", "Bearer " + owner.accessToken())
-                        .param("endpointId", orders.id().toString())
+                        .param("endpointId", Long.toString(orders.id()))
                         .param("httpMethod", "put"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
@@ -89,7 +89,7 @@ class DashboardAndEventFilterTests {
 
         mockMvc.perform(get("/api/v1/events")
                         .header("Authorization", "Bearer " + owner.accessToken())
-                        .param("endpointId", foreign.id().toString()))
+                        .param("endpointId", Long.toString(foreign.id())))
                 .andExpect(status().isNotFound());
     }
 
