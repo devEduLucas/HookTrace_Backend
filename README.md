@@ -729,7 +729,7 @@ Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) pa
 - [x] Implementar dashboard agregado.
 - [x] Definir e aplicar retenção de eventos e tentativas associadas.
 - [x] Registrar backlog e total removido via Micrometer; exposição no Actuator é opt-in e exige autenticação Basic dedicada de operador.
-- [x] Limitar quantidade de eventos e bytes de payload por usuário com contadores agregados incrementais; backfill via Flyway e atualização transacional por triggers em ingestão, exclusão e retenção.
+- [x] Limitar quantidade de eventos e bytes de payload por usuário com contadores agregados incrementais; backfill via Flyway e atualização transacional pela aplicação na ingestão, exclusão e retenção, sem triggers ou privilégios administrativos no MySQL.
 - [x] Validar requisitos críticos de configuração quando `APP_ENV=production`.
 - [x] Automatizar atualização de dependências, geração de SBOM e relatório JaCoCo; `mvn verify` falha abaixo de 80% de cobertura de instruções ou 50% de branches.
 - [ ] Aplicar política de egress, segredos reais, SMTP e demais configurações no provedor de produção.
