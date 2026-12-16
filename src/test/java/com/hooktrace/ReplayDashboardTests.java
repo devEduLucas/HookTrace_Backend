@@ -65,7 +65,7 @@ class ReplayDashboardTests {
             byte[] payload = "{\"event\":\"order.created\"}".getBytes(StandardCharsets.UTF_8);
             String captured = mockMvc.perform(post("/api/v1/ingest/" + endpoint.publicToken())
                             .with(request -> {
-                                request.setQueryString("source=checkout&ref=a%2Fb");
+                                request.setQueryString("source=checkout&api_key=top-secret-query-value&ref=a%2Fb");
                                 return request;
                             })
                             .header("X-Webhook-Signature", "signature-secret")
@@ -83,13 +83,23 @@ class ReplayDashboardTests {
                     .andExpect(jsonPath("$.successful").value(true))
                     .andExpect(jsonPath("$.responseBodyBase64").value("cmVwbGF5ZWQh"))
                     .andExpect(jsonPath("$.responseBodyTruncated").value(false))
+                    .andExpect(jsonPath("$.destinationUrl").value(
+                            "http://127.0.0.1:" + receiver.port()
+                                    + "/receive?source=checkout&api_key=[REDACTED]&ref=a%2Fb"))
                     .andReturn().getResponse().getContentAsString();
 
             long attemptId = ((Number) JsonPath.read(replayJson, "$.id")).longValue();
             String receivedRequest = receiver.receivedRequest().get(5, TimeUnit.SECONDS);
-            assertTrue(receivedRequest.startsWith("POST /receive?source=checkout&ref=a%2Fb "));
+            assertTrue(receivedRequest.startsWith(
+                    "POST /receive?source=checkout&api_key=top-secret-query-value&ref=a%2Fb "));
             assertTrue(receivedRequest.toLowerCase().contains("x-webhook-signature: signature-secret"));
             assertTrue(receivedRequest.endsWith(new String(payload, StandardCharsets.UTF_8)));
+
+            mockMvc.perform(get("/api/v1/events/" + eventId)
+                            .header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.rawQueryString").value(
+                            "source=checkout&api_key=[REDACTED]&ref=a%2Fb"));
 
             mockMvc.perform(get("/api/v1/events/" + eventId + "/replays?page=0&size=25")
                             .header("Authorization", "Bearer " + accessToken))
