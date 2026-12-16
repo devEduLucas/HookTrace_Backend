@@ -122,11 +122,15 @@ The body is captured as bytes. The default maximum is 1 MiB. Query strings are l
 
 | Method | Route | Auth | Request | Success |
 |---|---|---|---|---|
+| GET | /events?page=0&size=25 | Bearer | Optional endpointId, httpMethod, from, to query parameters | 200 — EventPageResponse |
 | GET | /endpoints/{id}/events?page=0&size=25 | Bearer | Optional httpMethod, from, to query parameters | 200 — EventPageResponse |
 | GET | /events/{id} | Bearer | — | 200 — EventDetailResponse |
 | DELETE | /events/{id} | Bearer | — | 204 — event and related Replay attempts deleted |
 
+The global route returns events from every endpoint owned by the authenticated user. It never returns another user's events. Use `endpointId` to narrow the feed to one owned endpoint; an endpoint belonging to another user returns 404. Each event summary includes `endpointName` so the frontend can identify its source. The endpoint-specific route remains supported.
+
 Filters:
+- endpointId: optional endpoint ID for the global route; must belong to the authenticated user.
 - page: zero-based, default 0.
 - size: default 25, allowed 1..100.
 - httpMethod: optional HTTP method, case-insensitive.
@@ -140,6 +144,7 @@ EventPageResponse:
     {
       "id": 985,
       "endpointId": 12,
+      "endpointName": "Pagamentos",
       "httpMethod": "POST",
       "contentType": "application/json",
       "contentLength": 214,
@@ -180,7 +185,7 @@ payloadBase64 preserves arbitrary bytes. Decode it in the frontend according to 
 | GET | /events/{id}/replays?page=0&size=25 | Bearer | Pagination parameters | 200 — ReplayAttemptPageResponse |
 | GET | /replays/{attemptId} | Bearer | — | 200 — ReplayAttemptResponse |
 
-When the POST body is omitted, or destinationUrl is blank/null, the endpoint's configured destination is used. If no destination is configured the request is rejected. The original event query string is appended to the destination URL (with an 8 KiB maximum for the resulting URL). Query strings are encrypted at rest and decrypted only in memory for the authorized Replay. Common secret-bearing parameter names are masked in event details and in the returned/persisted attempt URL; the actual outbound request retains the original query values. Captured non-hop-by-hop headers, including encrypted sensitive headers decrypted in memory, are forwarded to the destination; credentials from HookTrace itself are never added. The Replay transport uses the exact DNS addresses approved by the URL policy instead of resolving the hostname again, while retaining the original hostname for TLS SNI and certificate validation.
+When the POST body is omitted, or destinationUrl is blank/null, the endpoint's configured destination is used. If no destination is configured, or destination validation/decryption/query preparation fails after the user is admitted by the Replay rate limit, the API still returns HTTP 201 with a persisted unsuccessful attempt and `errorCode=REPLAY_PREPARATION_FAILED`. No outbound request is made for these preparation failures. Requests rejected by the Replay rate limit return HTTP 429 and do not create an attempt. The original event query string is appended to the destination URL (with an 8 KiB maximum for the resulting URL). Query strings are encrypted at rest and decrypted only in memory for the authorized Replay. Common secret-bearing parameter names are masked in event details and in the returned/persisted attempt URL; the actual outbound request retains the original query values. Captured non-hop-by-hop headers, including encrypted sensitive headers decrypted in memory, are forwarded to the destination; credentials from HookTrace itself are never added. The Replay transport uses the exact DNS addresses approved by the URL policy instead of resolving the hostname again, while retaining the original hostname for TLS SNI and certificate validation.
 
 Example response:
 
@@ -202,7 +207,7 @@ Example response:
 }
 ~~~
 
-A 2xx destination response means successful=true. Non-2xx responses are saved as attempts with errorCode=HTTP_STATUS. Network timeouts, DNS failures and connection failures are also saved, with responseStatus: null and a stable error code. The endpoint returns 201 because the attempt was created even if the destination failed.
+A 2xx destination response means successful=true. Non-2xx responses are saved as attempts with errorCode=HTTP_STATUS. Network timeouts, DNS failures and connection failures are also saved, with responseStatus: null and a stable error code. Preparation failures are saved as `REPLAY_PREPARATION_FAILED`; sensitive values are not copied into error messages or unmasked history URLs. The endpoint returns 201 because the attempt was created even if the destination failed.
 
 Replay is synchronous and limited to 10 requests/minute/user by default. The final destination URL (including the captured query string) is limited to 8 KiB. Replay history stores the masked URL in a MEDIUMTEXT column so redaction expansion cannot cause a database truncation error. Connection timeout defaults to 3 seconds; request timeout defaults to 10 seconds. Response bodies are stored up to 64 KiB by default; the response indicates truncation. Redirects and automatic HTTP retries are not followed. HTTPS is required by default. Local/private/reserved addresses are rejected by default, and the HTTP transport is pinned to the IP answers validated by the policy. Production must also enforce outbound egress rules to block internal and metadata networks.
 
@@ -272,8 +277,11 @@ eventsByDay includes zero-count days in the selected period. The API returns up 
 | APP_ENV | local | Set to production to enable startup validation of required secrets, SMTP, HTTPS, CORS and Replay settings. |
 | INGESTION_QUERY_ENCRYPTION_KEY | derived locally | Independent stable AES-256-GCM key for original query strings; required explicitly in production. |
 | DB_URL | local MySQL | Production JDBC URL must use MySQL TLS with sslMode=VERIFY_IDENTITY. |
+| MANAGEMENT_WEB_EXPOSURE | health,info | Keep metrics unexposed by default; opt in with health,info,metrics only when operator credentials and ingress restrictions are configured. |
+| MANAGEMENT_METRICS_OPERATOR_USERNAME | empty | Dedicated HTTP Basic username for `/actuator/metrics`; separate from application users. |
+| MANAGEMENT_METRICS_OPERATOR_PASSWORD | empty | Dedicated operator password, at least 32 UTF-8 bytes; production startup requires it when metrics or wildcard exposure is enabled. |
 
-Authentication tokens are cleaned daily at 03:17 UTC. Expired webhook events are cleaned daily at 04:17 UTC in bounded batches. The metrics `hooktrace.retention.expired.events.pending` and `hooktrace.retention.expired.events.deleted` expose cleanup backlog and cumulative deletions. Production must configure separate stable `INGESTION_ENCRYPTION_KEY` and `INGESTION_QUERY_ENCRYPTION_KEY` secrets, each at least 32 bytes and distinct from the JWT secret; key rotation requires re-encrypting the corresponding historical records. Set `APP_ENV=production` to activate startup validation of critical SMTP, secret, HTTPS URL, CORS and Replay settings.
+Authentication tokens are cleaned daily at 03:17 UTC. Expired webhook events are cleaned daily at 04:17 UTC in bounded batches. The metrics `hooktrace.retention.expired.events.pending` and `hooktrace.retention.expired.events.deleted` expose cleanup backlog and cumulative deletions. Production must configure separate stable `INGESTION_ENCRYPTION_KEY` and `INGESTION_QUERY_ENCRYPTION_KEY` secrets, each at least 32 bytes and distinct from the JWT secret; key rotation requires re-encrypting the corresponding historical records. Set `APP_ENV=production` to activate startup validation of critical SMTP, secret, HTTPS URL, CORS, Replay and metrics-operator settings. `/actuator/metrics` uses HTTP Basic with the dedicated operator account; a regular application JWT is not accepted. Other Actuator endpoints remain denied (health is public) even if wildcard exposure is configured. Protect metrics with TLS and ingress/network restrictions as defense in depth.
 
 ## Integration notes for the frontend
 
