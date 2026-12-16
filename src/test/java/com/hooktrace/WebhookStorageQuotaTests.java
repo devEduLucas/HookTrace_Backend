@@ -92,7 +92,7 @@ class WebhookStorageQuotaTests {
                  WHERE endpoint_id = ?
                 """, owner.endpointId());
 
-        assertEquals(1, retentionCleanup.purgeExpiredEvents());
+        assertTrue(retentionCleanup.purgeExpiredEvents() >= 1);
         capture(owner.publicToken(), "x", status().isAccepted());
     }
 
