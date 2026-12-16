@@ -13,6 +13,7 @@ Este checklist separa o que o código valida no startup do que precisa ser confi
 - [ ] Configurar `DB_USERNAME` e `DB_PASSWORD` reais; não reutilizar credenciais do Compose ou do `.env.example`.
 - [ ] Configurar certificados CA/truststore necessários para que o Connector/J valide a identidade do servidor.
 - [ ] Configurar backups automáticos, retenção de backups e um teste documentado de restauração.
+- [ ] Antes de aplicar V7 em uma base com tráfego, pausar temporariamente a ingestão até a migration concluir o backfill e instalar os triggers; depois comparar os agregados com `COUNT(*)`/`SUM(content_length)` em uma amostra por usuário.
 - [ ] Confirmar conectividade privada entre a aplicação e o banco; não expor o banco diretamente à internet.
 
 O startup com `APP_ENV=production` valida a presença do URL/usuário/senha e exige `sslMode=VERIFY_IDENTITY`. Essa validação não prova que a CA instalada, as credenciais ou a conectividade estejam corretas; confirme com o deploy real.
