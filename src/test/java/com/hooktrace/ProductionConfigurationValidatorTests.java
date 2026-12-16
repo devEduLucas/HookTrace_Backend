@@ -68,7 +68,7 @@ class ProductionConfigurationValidatorTests {
     }
 
     @Test
-    void shouldRequireOperatorOnlyAccessBeforeExposingActuatorMetrics() {
+    void shouldRequireDedicatedStrongOperatorCredentialsBeforeExposingActuatorMetrics() {
         MockEnvironment environment = validEnvironment()
                 .withProperty("MANAGEMENT_WEB_EXPOSURE", "health,info,metrics");
 
@@ -76,26 +76,32 @@ class ProductionConfigurationValidatorTests {
                 IllegalStateException.class,
                 () -> validator(environment).validateProductionConfiguration()
         );
-        assertTrue(exception.getMessage().contains("MANAGEMENT_METRICS_OPERATOR_ONLY"));
+        assertTrue(exception.getMessage().contains("MANAGEMENT_METRICS_OPERATOR_USERNAME"));
+        assertTrue(exception.getMessage().contains("MANAGEMENT_METRICS_OPERATOR_PASSWORD"));
 
         assertDoesNotThrow(() -> validator(environment
-                .withProperty("MANAGEMENT_METRICS_OPERATOR_ONLY", "true"))
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_USERNAME", "metrics-operator")
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_PASSWORD",
+                        "dedicated-metrics-operator-password-32-bytes-minimum"))
                 .validateProductionConfiguration());
     }
 
     @Test
-    void shouldRequireOperatorOnlyAccessWhenWildcardExposesActuatorMetrics() {
+    void shouldRequireDedicatedOperatorCredentialsWhenWildcardExposesActuator() {
         MockEnvironment environment = validEnvironment()
-                .withProperty("MANAGEMENT_WEB_EXPOSURE", "*");
+                .withProperty("MANAGEMENT_WEB_EXPOSURE", "*")
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_USERNAME", "metrics-operator")
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_PASSWORD", "short");
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
                 () -> validator(environment).validateProductionConfiguration()
         );
-        assertTrue(exception.getMessage().contains("MANAGEMENT_METRICS_OPERATOR_ONLY"));
+        assertTrue(exception.getMessage().contains("MANAGEMENT_METRICS_OPERATOR_PASSWORD"));
 
         assertDoesNotThrow(() -> validator(environment
-                .withProperty("MANAGEMENT_METRICS_OPERATOR_ONLY", "true"))
+                .withProperty("MANAGEMENT_METRICS_OPERATOR_PASSWORD",
+                        "dedicated-metrics-operator-password-32-bytes-minimum"))
                 .validateProductionConfiguration());
     }
 
