@@ -181,6 +181,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 | Flyway | Versionamento do schema |
 | Lombok | Redução de código repetitivo |
 | Spring Boot Actuator | Endpoints de saúde e observabilidade |
+| Apache HttpClient 5 | Transporte HTTP do Replay com resolução DNS fixada |
 | Spring Boot DevTools | Apoio ao desenvolvimento |
 | Maven Wrapper 3.3.4 | Execução padronizada do Maven |
 | Maven 3.10.3 | Distribuição configurada no Wrapper |
@@ -200,7 +201,13 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 - `mysql-connector-j`
 - `lombok`
 - `spring-boot-devtools`
+- `httpclient5` (transporte HTTP do Replay)
 - Starters de teste do Spring Boot para os módulos correspondentes.
+
+Ferramentas de qualidade do build:
+- JaCoCo para relatório de cobertura em `target/site/jacoco/`.
+- CycloneDX Maven Plugin para SBOM JSON/XML em `target/bom.json` e `target/bom.xml`.
+- Dependabot para atualizações semanais Maven/GitHub Actions e Dependency Review no CI das Pull Requests.
 
 ### Dependências que poderão ser adicionadas quando necessárias
 
@@ -449,7 +456,7 @@ Segurança é parte central do produto, especialmente porque o HookTrace recebe 
 - Aplicar limite de corpo (padrão 1 MiB) e rejeitar payload excessivo antes de persistir.
 - Tratar headers, parâmetros e payloads como entrada não confiável.
 - Excluir headers hop-by-hop e criptografar valores sensíveis com AES-256-GCM; respostas de consulta mostram apenas `[ENCRYPTED]`.
-- Preservar a query string original sem decodificação ou reordenação.
+- Preservar a query string original sem decodificação ou reordenação; armazená-la criptografada em repouso com AES-256-GCM.
 - A query string original é armazenada como ciphertext AES-256-GCM. A inspeção mascara nomes comuns de parâmetros de credenciais; o Replay autorizado descriptografa o valor somente em memória. Nomes de parâmetros proprietários podem exigir inclusão na lista de mascaramento.
 - Evitar registrar tokens, credenciais ou payloads em logs.
 - Definir políticas de retenção e exclusão; o backend aplica a retenção configurada por EVENT_RETENTION_DAYS (90 dias por padrão).
