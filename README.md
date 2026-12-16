@@ -207,7 +207,7 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 Ferramentas de qualidade do build:
 - JaCoCo para relatório de cobertura em `target/site/jacoco/`.
 - CycloneDX Maven Plugin para SBOM JSON/XML em `target/bom.json` e `target/bom.xml`.
-- Dependabot para atualizações semanais Maven/GitHub Actions e OSV-Scanner para verificar vulnerabilidades novas nas Pull Requests e vulnerabilidades conhecidas em uma varredura semanal completa.
+- Dependabot para atualizações semanais Maven/GitHub Actions e OSV-Scanner para verificar manifests nas Pull Requests e o SBOM CycloneDX resolvido pelo Maven, além de uma varredura semanal completa.
 
 ### Dependências que poderão ser adicionadas quando necessárias
 
