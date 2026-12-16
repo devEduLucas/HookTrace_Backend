@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.hooktrace.webhook.QueryStringMasker;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -162,7 +163,7 @@ public class ReplayAttemptRepository {
         return new ReplayAttemptSummaryRow(
                 resultSet.getLong("id"),
                 resultSet.getLong("event_id"),
-                resultSet.getString("destination_url"),
+                QueryStringMasker.maskUrl(resultSet.getString("destination_url")),
                 responseStatus,
                 resultSet.getInt("response_body_length"),
                 resultSet.getBoolean("response_body_truncated"),
