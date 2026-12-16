@@ -1,6 +1,7 @@
 package com.hooktrace;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -105,7 +106,7 @@ class WebhookStorageQuotaTests {
                 }));
             }
 
-            assertEquals(true, ready.await(5, TimeUnit.SECONDS), "All ingestion requests should be ready.");
+            assertTrue(ready.await(5, TimeUnit.SECONDS), "All ingestion requests should be ready.");
             start.countDown();
 
             List<Integer> statuses = new ArrayList<>();
@@ -121,15 +122,9 @@ class WebhookStorageQuotaTests {
                       FROM webhook_events event
                       JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
                      WHERE endpoint.user_id = (
-                         SELECT owner.id
-                           FROM users owner
-                          WHERE owner.email = (
-                              SELECT email FROM users WHERE id = (
-                                  SELECT user_id FROM webhook_endpoints WHERE public_token_hash = UNHEX(SHA2(?, 256))
-                              )
-                          )
+                         SELECT user_id FROM webhook_endpoints WHERE id = ?
                      )
-                    """, Integer.class, owner.publicToken());
+                    """, Integer.class, owner.endpointId());
             assertEquals(2, storedEvents);
         } finally {
             start.countDown();
