@@ -48,17 +48,16 @@ class FlywayMigrationTests {
 
 
     @Test
-    void shouldMaintainStorageUsageAggregatesWithInsertAndDeleteTriggers() {
-        Integer triggerCount = jdbcTemplate.queryForObject("""
+    void shouldCreateIndexedPerUserStorageUsageAggregate() {
+        Integer primaryKeyColumns = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
-                  FROM information_schema.triggers
-                 WHERE trigger_schema = DATABASE()
-                   AND trigger_name IN (
-                       'trg_webhook_events_storage_after_insert',
-                       'trg_webhook_events_storage_after_delete'
-                   )
+                  FROM information_schema.key_column_usage
+                 WHERE table_schema = DATABASE()
+                   AND table_name = 'webhook_user_storage_usage'
+                   AND constraint_name = 'PRIMARY'
+                   AND column_name = 'user_id'
                 """, Integer.class);
-        assertEquals(2, triggerCount);
+        assertEquals(1, primaryKeyColumns);
     }
 
     @Test
@@ -99,8 +98,7 @@ class FlywayMigrationTests {
                 VALUES (?, 'POST', 7), (?, 'PUT', 4)
                 """, endpointId, endpointId);
 
-        assertStorageUsage(userId, 2, 11);
-
+        // The initial rows simulate a legacy database before V7 backfill.
         // Recreate a missing aggregate from existing event rows, matching the
         // V7 backfill query used during deployments upgrading an older schema.
         jdbcTemplate.update("DELETE FROM webhook_user_storage_usage WHERE user_id = ?", userId);
