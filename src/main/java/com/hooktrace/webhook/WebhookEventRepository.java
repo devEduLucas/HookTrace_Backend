@@ -85,12 +85,120 @@ public class WebhookEventRepository {
     }
 
     /**
-     * Deletes the endpoint's events while the endpoint row still exists, so
-     * the storage-accounting delete trigger can resolve the owning user.
+     * Deletes endpoint events before the endpoint row, preserving the owner
+     * reference while the application updates its aggregate counter.
      * Replay attempts are removed by the event foreign-key cascade.
      */
     public int deleteAllByEndpointId(long endpointId) {
         return jdbcTemplate.update("DELETE FROM webhook_events WHERE endpoint_id = ?", endpointId);
+    }
+
+    /**
+     * Applies a quota delta in the caller's transaction. The caller must hold
+     * the owning user row lock before changing this aggregate.
+     */
+    public void increaseStorageUsage(long ownerId, long eventCount, long payloadBytes) {
+        jdbcTemplate.update("""
+                INSERT INTO webhook_user_storage_usage (user_id, event_count, payload_bytes)
+                VALUES (?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    event_count = event_count + VALUES(event_count),
+                    payload_bytes = payload_bytes + VALUES(payload_bytes),
+                    updated_at = UTC_TIMESTAMP(6)
+                """, ownerId, eventCount, payloadBytes);
+    }
+
+    public void decreaseStorageUsage(long ownerId, long eventCount, long payloadBytes) {
+        if (eventCount == 0 && payloadBytes == 0) {
+            return;
+        }
+        int updated = jdbcTemplate.update("""
+                UPDATE webhook_user_storage_usage
+                   SET event_count = event_count - ?,
+                       payload_bytes = payload_bytes - ?,
+                       updated_at = UTC_TIMESTAMP(6)
+                 WHERE user_id = ?
+                   AND event_count >= ?
+                   AND payload_bytes >= ?
+                """, eventCount, payloadBytes, ownerId, eventCount, payloadBytes);
+        if (updated != 1) {
+            throw new IllegalStateException(
+                    "Os contadores agregados de armazenamento não correspondem aos eventos removidos.");
+        }
+    }
+
+    public StorageUsage findStorageUsageByEndpointAndOwner(long endpointId, long ownerId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) AS event_count,
+                       COALESCE(SUM(event.content_length), 0) AS payload_bytes
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE endpoint.id = ? AND endpoint.user_id = ?
+                """, (resultSet, rowNumber) -> new StorageUsage(
+                resultSet.getLong("event_count"),
+                resultSet.getLong("payload_bytes")
+        ), endpointId, ownerId);
+    }
+
+    public java.util.Optional<StorageUsage> findEventStorageUsageByIdAndOwner(long eventId, long ownerId) {
+        List<StorageUsage> rows = jdbcTemplate.query("""
+                SELECT 1 AS event_count, event.content_length AS payload_bytes
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE event.id = ? AND endpoint.user_id = ?
+                """, (resultSet, rowNumber) -> new StorageUsage(
+                resultSet.getLong("event_count"),
+                resultSet.getLong("payload_bytes")
+        ), eventId, ownerId);
+        return rows.stream().findFirst();
+    }
+
+    public List<ExpiredEventRow> findExpiredEventBatch(int retentionDays, int limit) {
+        return jdbcTemplate.query("""
+                SELECT event.id, endpoint.user_id, event.content_length
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE event.received_at < TIMESTAMPADD(DAY, ?, UTC_TIMESTAMP(6))
+                 ORDER BY event.received_at ASC, event.id ASC
+                 LIMIT ?
+                """, (resultSet, rowNumber) -> new ExpiredEventRow(
+                resultSet.getLong("id"),
+                resultSet.getLong("user_id"),
+                resultSet.getLong("content_length")
+        ), -retentionDays, limit);
+    }
+
+    public List<ExpiredEventRow> findExpiredEventBatchByIds(List<Long> eventIds, int retentionDays) {
+        if (eventIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(eventIds.size(), "?"));
+        List<Object> parameters = new ArrayList<>(eventIds);
+        parameters.add(-retentionDays);
+        return jdbcTemplate.query("""
+                SELECT event.id, endpoint.user_id, event.content_length
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE event.id IN (""" + placeholders + """)
+                   AND event.received_at < TIMESTAMPADD(DAY, ?, UTC_TIMESTAMP(6))
+                 ORDER BY event.id
+                 FOR UPDATE
+                """, (resultSet, rowNumber) -> new ExpiredEventRow(
+                resultSet.getLong("id"),
+                resultSet.getLong("user_id"),
+                resultSet.getLong("content_length")
+        ), parameters.toArray());
+    }
+
+    public int deleteByIds(List<Long> eventIds) {
+        if (eventIds.isEmpty()) {
+            return 0;
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(eventIds.size(), "?"));
+        return jdbcTemplate.update(
+                "DELETE FROM webhook_events WHERE id IN (" + placeholders + ")",
+                eventIds.toArray()
+        );
     }
 
     public Instant findReceivedAt(long eventId) {
@@ -327,6 +435,9 @@ public class WebhookEventRepository {
             );
 
     public record StorageUsage(long eventCount, long payloadBytes) {
+    }
+
+    public record ExpiredEventRow(long id, long ownerId, long contentLength) {
     }
 
     public record NewWebhookEvent(
