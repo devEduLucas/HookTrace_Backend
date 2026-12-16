@@ -95,13 +95,13 @@ Na base auditada `main`, a CI executou 61 testes sem falhas, erros ou ignorados 
 As três branches de correção foram testadas separadamente:
 | PR | Testes executados | Falhas | Erros | Ignorados | CI |
 |---|---:|---:|---:|---:|---|
-| #17 | 71 | 0 | 0 | 0 | [49913615741](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49913615741) |
-| #18 | 67+ | 0 | 0 | 0 | CI em execução na revisão mais recente; execução de referência: [49912325267](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49912325267) |
+| #17 | 71 | 0 | 0 | 0 | [49913614966](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49913614966) |
+| #18 | 71 | 0 | 0 | 0 | [49914082596](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49914082596) |
 | #19 | 62 | 0 | 0 | 0 | [49909038227](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909038227) |
 
 As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V5 e todas as mudanças combinadas.
 
-A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia. A configuração final removeu a varredura POM redundante e usa o SBOM CycloneDX gerado pelo Maven (111 componentes na validação) em cada PR, em push para main e semanalmente. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
+A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia. A configuração final removeu a varredura POM redundante e usa o SBOM CycloneDX gerado pelo Maven (111 componentes na validação) em cada PR, em push para main e semanalmente. O scan via SBOM corrigido ainda precisa de confirmação do workflow atualizado na PR #20 antes de considerar a checagem de vulnerabilidades transitivas operacional. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
 
 ## 5. Arquitetura e qualidade
 
