@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.endpoint.WebhookEndpoint;
