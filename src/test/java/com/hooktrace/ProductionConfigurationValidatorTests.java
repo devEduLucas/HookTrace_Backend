@@ -32,6 +32,20 @@ class ProductionConfigurationValidatorTests {
     }
 
     @Test
+    void shouldRejectDatabaseConnectionsWithoutVerifiedTls() {
+        MockEnvironment environment = validEnvironment()
+                .withProperty("DB_URL",
+                        "jdbc:mysql://db.example.com:3306/hooktrace?sslMode=REQUIRED");
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> validator(environment).validateProductionConfiguration()
+        );
+        assertTrue(exception.getMessage().contains("DB_URL"));
+        assertTrue(!exception.getMessage().contains("production-database-password"));
+    }
+
+    @Test
     void shouldRejectInsecureCorsAndReplaySettings() {
         MockEnvironment environment = validEnvironment()
                 .withProperty("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
@@ -51,6 +65,9 @@ class ProductionConfigurationValidatorTests {
 
     private static MockEnvironment validEnvironment() {
         return new MockEnvironment()
+                .withProperty("DB_URL",
+                        "jdbc:mysql://db.example.com:3306/hooktrace?sslMode=VERIFY_IDENTITY")
+                .withProperty("DB_USERNAME", "hooktrace")
                 .withProperty("JWT_SECRET", "production-jwt-secret-000000000000000000000000")
                 .withProperty("INGESTION_ENCRYPTION_KEY", "production-header-encryption-key-000000000000")
                 .withProperty("INGESTION_QUERY_ENCRYPTION_KEY", "production-query-encryption-key-000000000000")
