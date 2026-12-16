@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -122,18 +123,13 @@ class FlywayMigrationTests {
     }
 
     private void assertStorageUsage(long userId, long expectedEvents, long expectedBytes) {
-        List<Long> usage = jdbcTemplate.queryForList("""
+        Map<String, Object> usage = jdbcTemplate.queryForMap("""
                 SELECT event_count, payload_bytes
                   FROM webhook_user_storage_usage
                  WHERE user_id = ?
-                """, Long.class, userId);
-        assertEquals(expectedEvents, usage.get(0));
-        Long payloadBytes = jdbcTemplate.queryForObject("""
-                SELECT payload_bytes
-                  FROM webhook_user_storage_usage
-                 WHERE user_id = ?
-                """, Long.class, userId);
-        assertEquals(expectedBytes, payloadBytes);
+                """, userId);
+        assertEquals(expectedEvents, ((Number) usage.get("event_count")).longValue());
+        assertEquals(expectedBytes, ((Number) usage.get("payload_bytes")).longValue());
     }
 
     @Test
