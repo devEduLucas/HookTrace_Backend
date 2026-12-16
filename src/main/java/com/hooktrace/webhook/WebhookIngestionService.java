@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
@@ -30,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class WebhookIngestionService {
 
     private static final int MAX_MEDIUM_BLOB_BYTES = 16_777_215;
+    private static final int MAX_QUERY_BYTES = 8192;
     private static final String ENCRYPTED_MARKER = "[ENCRYPTED]";
 
     private static final Set<String> HOP_BY_HOP_HEADERS = Set.of(
@@ -54,6 +56,7 @@ public class WebhookIngestionService {
     private final WebhookEventRepository events;
     private final WebhookEventStorageService storageService;
     private final SensitiveHeaderEncryptionService headerEncryption;
+    private final QueryStringEncryptionService queryEncryption;
     private final AuthRateLimiter rateLimiter;
     private final int maxBodyBytes;
 
@@ -62,6 +65,7 @@ public class WebhookIngestionService {
             WebhookEventRepository events,
             WebhookEventStorageService storageService,
             SensitiveHeaderEncryptionService headerEncryption,
+            QueryStringEncryptionService queryEncryption,
             AuthRateLimiter rateLimiter,
             @Value("${app.ingest.max-body-bytes:1048576}") int maxBodyBytes
     ) {
@@ -72,6 +76,7 @@ public class WebhookIngestionService {
         this.events = events;
         this.storageService = storageService;
         this.headerEncryption = headerEncryption;
+        this.queryEncryption = queryEncryption;
         this.rateLimiter = rateLimiter;
         this.maxBodyBytes = maxBodyBytes;
     }
@@ -102,6 +107,18 @@ public class WebhookIngestionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Content-Type excede o limite permitido.");
         }
 
+        String rawQuery = request.getQueryString();
+        if (rawQuery != null && rawQuery.getBytes(StandardCharsets.UTF_8).length > MAX_QUERY_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                    "A query string excede o limite de captura.");
+        }
+
+        String rawQuery = request.getQueryString();
+        if (rawQuery != null && rawQuery.getBytes(StandardCharsets.UTF_8).length > MAX_QUERY_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                    "A query string excede o limite de captura.");
+        }
+
         byte[] payload = readPayload(request);
         CapturedHeaders capturedHeaders = captureHeaders(request);
 
@@ -109,7 +126,7 @@ public class WebhookIngestionService {
                 endpoint.getId(),
                 method,
                 capturedHeaders.visibleHeaders(),
-                request.getQueryString(),
+                queryEncryption.encrypt(rawQuery),
                 headerEncryption.encrypt(capturedHeaders.sensitiveHeaders()),
                 payload,
                 contentType,

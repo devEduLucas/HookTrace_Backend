@@ -28,7 +28,6 @@ public class WebhookEventRetentionCleanup {
     private static final int MAX_BATCHES_PER_RUN = 100;
 
     private final JdbcTemplate jdbcTemplate;
-    private final MeterRegistry meterRegistry;
     private final int retentionDays;
     private final AtomicLong pendingExpiredEvents = new AtomicLong();
     private final Counter deletedEventsCounter;
@@ -39,7 +38,6 @@ public class WebhookEventRetentionCleanup {
             @Value("$" + "{app.data-retention.event-days:90}") int retentionDays
     ) {
         this.jdbcTemplate = jdbcTemplate;
-        this.meterRegistry = meterRegistry;
         this.retentionDays = retentionDays;
         this.deletedEventsCounter = Counter.builder("hooktrace.retention.expired.events.deleted")
                 .description("Total webhook events removed by the configured retention policy.")

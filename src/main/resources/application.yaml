@@ -46,6 +46,7 @@ app:
     base-url: ${APP_INGEST_BASE_URL:http://localhost:8080/api/v1/ingest}
     max-body-bytes: ${INGESTION_MAX_BODY_BYTES:1048576}
     encryption-key: ${INGESTION_ENCRYPTION_KEY:${JWT_SECRET}}
+    query-encryption-key: ${INGESTION_QUERY_ENCRYPTION_KEY:${INGESTION_ENCRYPTION_KEY:${JWT_SECRET}}}
     rate-limit:
       max-requests: ${INGESTION_RATE_LIMIT_MAX_REQUESTS:120}
       window: ${INGESTION_RATE_LIMIT_WINDOW:PT1M}
