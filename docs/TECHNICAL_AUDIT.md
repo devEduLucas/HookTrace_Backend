@@ -101,7 +101,7 @@ As três branches de correção foram testadas separadamente:
 
 As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V5 e todas as mudanças combinadas.
 
-A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph no estado atual do repositório; foi substituída pelo OSV-Scanner, com verificação de alterações em PRs e varredura semanal completa. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
+A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph no estado atual do repositório; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia, então a configuração foi reforçada para gerar e analisar o SBOM CycloneDX real (111 componentes) em PRs e na varredura semanal. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
 
 ## 5. Arquitetura e qualidade
 
