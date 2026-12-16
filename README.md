@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** o backend inclui autenticação e recuperação de senha, gerenciamento de endpoints, ingestão, histórico global e por endpoint, inspeção de eventos, Replay manual com histórico, Dashboard, filtros, quotas, rate limits e retenção. O access JWT expira em 15 minutos por padrão. Métricas do Actuator, quando habilitadas, exigem credenciais Basic dedicadas de operador. O Replay é síncrono; filas, retentativas automáticas e atualização em tempo real continuam fora do escopo atual.
+> **Status atual:** o backend inclui autenticação e recuperação de senha, gerenciamento de endpoints, ingestão, histórico global e por endpoint, inspeção de eventos, Replay manual com histórico, Dashboard, filtros, quotas incrementais transacionais, rate limits e retenção. O access JWT expira em 15 minutos por padrão. Métricas do Actuator, quando habilitadas, exigem credenciais Basic dedicadas de operador. O Replay é síncrono; filas, retentativas automáticas e atualização em tempo real continuam fora do escopo atual.
 
 ---
 
@@ -646,7 +646,7 @@ HookTrace_Backend/
 │   └── webhook/
 ├── src/main/resources/
 │   ├── application.yaml
-│   └── db/migration/V1..V6
+│   └── db/migration/V1..V7
 ├── src/test/java/com/hooktrace/
 ├── .env.example
 ├── compose.yaml
@@ -729,7 +729,7 @@ Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) pa
 - [x] Implementar dashboard agregado.
 - [x] Definir e aplicar retenção de eventos e tentativas associadas.
 - [x] Registrar backlog e total removido via Micrometer; exposição no Actuator é opt-in e exige autenticação Basic dedicada de operador.
-- [x] Limitar quantidade de eventos e bytes de payload por usuário.
+- [x] Limitar quantidade de eventos e bytes de payload por usuário com contadores agregados incrementais; backfill via Flyway e atualização transacional por triggers em ingestão, exclusão e retenção.
 - [x] Validar requisitos críticos de configuração quando `APP_ENV=production`.
 - [x] Automatizar atualização de dependências, geração de SBOM e relatório JaCoCo; `mvn verify` falha abaixo de 80% de cobertura de instruções ou 50% de branches.
 - [ ] Aplicar política de egress, segredos reais, SMTP e demais configurações no provedor de produção.
