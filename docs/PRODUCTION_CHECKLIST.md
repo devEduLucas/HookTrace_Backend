@@ -85,7 +85,7 @@ As métricas específicas de retenção são `hooktrace.retention.expired.events
 
 - [ ] Revisar e integrar as PRs #17, #18, #19 e #20 após conferir seus checks.
 - [ ] Executar `./mvnw --batch-mode --no-transfer-progress clean verify` na `main` resultante, com MySQL 8.4.
-- [ ] Confirmar que Flyway aplicou V1–V5 e que o backfill de query legada concluiu.
+- [ ] Confirmar que Flyway aplicou V1–V6 e que o backfill de query legada concluiu.
 - [ ] Confirmar `/actuator/health` saudável.
 - [ ] Verificar os artefatos de cobertura JaCoCo e SBOM CycloneDX produzidos pelo pipeline.
 - [ ] Fazer smoke test de registro/login, criação de endpoint, ingestão, inspeção, Replay, Dashboard e recuperação de senha.
