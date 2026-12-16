@@ -54,6 +54,7 @@ public class WebhookIngestionService {
 
     private final WebhookEndpointRepository endpoints;
     private final WebhookEventRepository events;
+    private final WebhookEventStorageService storageService;
     private final SensitiveHeaderEncryptionService headerEncryption;
     private final QueryStringEncryptionService queryEncryption;
     private final AuthRateLimiter rateLimiter;
@@ -62,6 +63,7 @@ public class WebhookIngestionService {
     public WebhookIngestionService(
             WebhookEndpointRepository endpoints,
             WebhookEventRepository events,
+            WebhookEventStorageService storageService,
             SensitiveHeaderEncryptionService headerEncryption,
             QueryStringEncryptionService queryEncryption,
             AuthRateLimiter rateLimiter,
@@ -72,6 +74,7 @@ public class WebhookIngestionService {
         }
         this.endpoints = endpoints;
         this.events = events;
+        this.storageService = storageService;
         this.headerEncryption = headerEncryption;
         this.queryEncryption = queryEncryption;
         this.rateLimiter = rateLimiter;
@@ -113,7 +116,7 @@ public class WebhookIngestionService {
         byte[] payload = readPayload(request);
         CapturedHeaders capturedHeaders = captureHeaders(request);
 
-        long eventId = events.save(new NewWebhookEvent(
+        long eventId = storageService.save(endpoint.getUser().getId(), new NewWebhookEvent(
                 endpoint.getId(),
                 method,
                 capturedHeaders.visibleHeaders(),
