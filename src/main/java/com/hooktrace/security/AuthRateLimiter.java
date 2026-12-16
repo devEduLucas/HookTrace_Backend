@@ -133,8 +133,14 @@ public class AuthRateLimiter {
     }
 
     private void consume(String scope, String identifier, int maxRequests, Duration window) {
+        consume(scope, identifier, maxRequests, window, window);
+    }
+
+    private void consume(
+            String scope, String identifier, int maxRequests, Duration window, Duration block
+    ) {
         ensureAllowed(scope, identifier);
-        increment(scope, identifier, Math.addExact(maxRequests, 1), window, window);
+        increment(scope, identifier, Math.addExact(maxRequests, 1), window, block);
         // Re-check after the serialized upsert. This prevents parallel requests
         // that all passed the first check from exceeding the configured quota.
         ensureAllowed(scope, identifier);
@@ -163,9 +169,9 @@ public class AuthRateLimiter {
     }
 
     public void recordPasswordResetRequest(String normalizedEmail, String ipAddress) {
-        increment("password-reset-account", normalizedEmail,
+        consume("password-reset-account", normalizedEmail,
                 resetAccountMaxRequests, resetAccountWindow, resetAccountBlock);
-        increment("password-reset-ip", safeIp(ipAddress),
+        consume("password-reset-ip", safeIp(ipAddress),
                 resetIpMaxRequests, resetIpWindow, resetIpBlock);
     }
 
