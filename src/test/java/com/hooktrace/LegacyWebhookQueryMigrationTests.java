@@ -3,7 +3,9 @@ package com.hooktrace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
@@ -52,7 +54,23 @@ class LegacyWebhookQueryMigrationTests {
                 INSERT INTO replay_attempts (event_id, destination_url, successful, attempted_at)
                 VALUES (?, ?, FALSE, UTC_TIMESTAMP(6))
                 """, eventId, legacyDestination);
+        long attemptId = jdbcTemplate.queryForObject(
+                "SELECT id FROM replay_attempts WHERE event_id = ?", Long.class, eventId);
         jdbcTemplate.update("DELETE FROM hooktrace_data_migrations WHERE migration_key = ?", MIGRATION_KEY);
+
+        String inspectedBeforeBackfill = mockMvc.perform(get("/api/v1/replays/" + attemptId)
+                        .header("Authorization", "Bearer " + fixture.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.destinationUrl").value(
+                        "https://receiver.example/hooks?api_key=[REDACTED]&source=old-provider"))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(inspectedBeforeBackfill.contains("legacy-replay-secret"));
+
+        mockMvc.perform(get("/api/v1/events/" + eventId + "/replays?page=0&size=25")
+                        .header("Authorization", "Bearer " + fixture.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].destinationUrl").value(
+                        "https://receiver.example/hooks?api_key=[REDACTED]&source=old-provider"));
 
         ApplicationArguments args = new DefaultApplicationArguments(new String[0]);
         migration.run(args);
@@ -103,9 +121,9 @@ class LegacyWebhookQueryMigrationTests {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String captureUrl = JsonPath.read(endpoint, "$.captureUrl");
-        return new Fixture(captureUrl.substring(captureUrl.lastIndexOf('/') + 1));
+        return new Fixture(accessToken, captureUrl.substring(captureUrl.lastIndexOf('/') + 1));
     }
 
-    private record Fixture(String publicToken) {
+    private record Fixture(String accessToken, String publicToken) {
     }
 }
