@@ -8,6 +8,8 @@ import java.util.Locale;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.endpoint.WebhookEndpointRepository;
+import com.hooktrace.user.UserRepository;
+import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.webhook.WebhookEventDtos.EventDetailResponse;
 import com.hooktrace.webhook.WebhookEventDtos.EventPageResponse;
 import com.hooktrace.webhook.WebhookEventDtos.EventSummaryResponse;
@@ -23,15 +25,18 @@ public class WebhookEventService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final WebhookEndpointRepository endpoints;
+    private final UserRepository users;
     private final WebhookEventRepository events;
     private final QueryStringEncryptionService queryEncryption;
 
     public WebhookEventService(
             WebhookEndpointRepository endpoints,
+            UserRepository users,
             WebhookEventRepository events,
             QueryStringEncryptionService queryEncryption
     ) {
         this.endpoints = endpoints;
+        this.users = users;
         this.events = events;
         this.queryEncryption = queryEncryption;
     }
@@ -139,6 +144,10 @@ public class WebhookEventService {
 
     @Transactional
     public void delete(long userId, long eventId) {
+        // Use the same per-owner lock as ingestion so quota reads and deletes
+        // remain serialized while the database trigger adjusts the counters.
+        users.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         if (events.deleteByIdAndOwner(eventId, userId) == 0) {
             throw new ResourceNotFoundException("Evento não encontrado.");
         }
