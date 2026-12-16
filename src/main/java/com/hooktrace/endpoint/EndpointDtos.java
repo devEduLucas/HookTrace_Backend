@@ -13,6 +13,8 @@ public final class EndpointDtos {
             @Size(max = 500) String description
     ) {}
 
+    public record SetDestinationRequest(@NotBlank @Size(max = 2048) String destinationUrl) {}
+
     public record UpdateEndpointRequest(
             @NotBlank @Size(max = 120) String name,
             @Size(max = 500) String description,
@@ -20,10 +22,10 @@ public final class EndpointDtos {
     ) {}
 
     public record EndpointResponse(Long id, String name, String description, boolean active,
-                                   Instant createdAt, Instant updatedAt) {
+                                   String destinationUrl, Instant createdAt, Instant updatedAt) {
         static EndpointResponse from(WebhookEndpoint endpoint) {
             return new EndpointResponse(endpoint.getId(), endpoint.getName(), endpoint.getDescription(),
-                    endpoint.isActive(), endpoint.getCreatedAt(), endpoint.getUpdatedAt());
+                    endpoint.isActive(), endpoint.getDestinationUrl(), endpoint.getCreatedAt(), endpoint.getUpdatedAt());
         }
     }
 

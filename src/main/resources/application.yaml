@@ -50,6 +50,17 @@ app:
       window: ${INGESTION_RATE_LIMIT_WINDOW:PT1M}
   endpoints:
     max-per-user: ${ENDPOINTS_MAX_PER_USER:50}
+  replay:
+    allow-http: ${REPLAY_ALLOW_HTTP:false}
+    allow-private-addresses: ${REPLAY_ALLOW_PRIVATE_ADDRESSES:false}
+    connect-timeout: ${REPLAY_CONNECT_TIMEOUT:PT3S}
+    request-timeout: ${REPLAY_REQUEST_TIMEOUT:PT10S}
+    max-response-bytes: ${REPLAY_MAX_RESPONSE_BYTES:65536}
+    rate-limit:
+      max-requests: ${REPLAY_RATE_LIMIT_MAX_REQUESTS:10}
+      window: ${REPLAY_RATE_LIMIT_WINDOW:PT1M}
+  data-retention:
+    event-days: ${EVENT_RETENTION_DAYS:90}
   jwt:
     secret: ${JWT_SECRET}
     expiration: ${JWT_EXPIRATION:PT15M}

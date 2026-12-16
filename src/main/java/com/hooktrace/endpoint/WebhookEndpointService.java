@@ -3,6 +3,7 @@ package com.hooktrace.endpoint;
 import java.util.HexFormat;
 import java.util.List;
 import com.hooktrace.common.exception.ResourceNotFoundException;
+import com.hooktrace.common.security.OutboundUrlPolicy;
 import com.hooktrace.security.TokenDigests;
 import com.hooktrace.user.User;
 import com.hooktrace.user.UserRepository;
@@ -20,16 +21,19 @@ public class WebhookEndpointService {
     private final UserRepository users;
     private final String ingestBaseUrl;
     private final int maxPerUser;
+    private final OutboundUrlPolicy destinationPolicy;
 
     public WebhookEndpointService(WebhookEndpointRepository endpoints, UserRepository users,
             @Value("${app.ingest.base-url}") String ingestBaseUrl,
-            @Value("${app.endpoints.max-per-user:50}") int maxPerUser) {
+            @Value("${app.endpoints.max-per-user:50}") int maxPerUser,
+            OutboundUrlPolicy destinationPolicy) {
         if (maxPerUser < 1) {
             throw new IllegalStateException("ENDPOINTS_MAX_PER_USER deve ser maior que zero.");
         }
         this.maxPerUser = maxPerUser;
         this.endpoints = endpoints;
         this.users = users;
+        this.destinationPolicy = destinationPolicy;
         this.ingestBaseUrl = ingestBaseUrl.replaceAll("/+$", "");
     }
 
@@ -85,6 +89,20 @@ public class WebhookEndpointService {
     public EndpointResponse update(Long userId, Long endpointId, UpdateEndpointRequest request) {
         WebhookEndpoint endpoint = getOwnedEndpoint(userId, endpointId);
         endpoint.update(request.name().trim(), normalizeDescription(request.description()), request.active());
+        return EndpointResponse.from(endpoints.saveAndFlush(endpoint));
+    }
+
+    @Transactional
+    public EndpointResponse setDestination(Long userId, Long endpointId, String destinationUrl) {
+        WebhookEndpoint endpoint = getOwnedEndpoint(userId, endpointId);
+        endpoint.setDestinationUrl(destinationPolicy.validate(destinationUrl).toASCIIString());
+        return EndpointResponse.from(endpoints.saveAndFlush(endpoint));
+    }
+
+    @Transactional
+    public EndpointResponse clearDestination(Long userId, Long endpointId) {
+        WebhookEndpoint endpoint = getOwnedEndpoint(userId, endpointId);
+        endpoint.setDestinationUrl(null);
         return EndpointResponse.from(endpoints.saveAndFlush(endpoint));
     }
 

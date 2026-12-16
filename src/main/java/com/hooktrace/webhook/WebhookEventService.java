@@ -2,6 +2,9 @@ package com.hooktrace.webhook;
 
 import java.util.Base64;
 import java.util.List;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
 import com.hooktrace.endpoint.WebhookEndpointRepository;
@@ -31,7 +34,9 @@ public class WebhookEventService {
     }
 
     @Transactional(readOnly = true)
-    public EventPageResponse list(long userId, long endpointId, int page, int size) {
+    public EventPageResponse list(
+            long userId, long endpointId, int page, int size, String httpMethod, Instant from, Instant to
+    ) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -39,14 +44,37 @@ public class WebhookEventService {
             );
         }
 
+        if ((from == null) != (to == null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Informe from e to juntos para filtrar o período."
+            );
+        }
+        if (from != null && !from.isBefore(to)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O início do período deve ser anterior ao fim.");
+        }
+        if (from != null) {
+            try {
+                if (Duration.between(from, to).compareTo(Duration.ofDays(90)) > 0) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "O período máximo para filtrar eventos é de 90 dias."
+                    );
+                }
+            } catch (ArithmeticException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Período informado inválido.");
+            }
+        }
+        String normalizedMethod = normalizeMethodFilter(httpMethod);
+
         if (!endpoints.existsByIdAndUser_Id(endpointId, userId)) {
             throw new ResourceNotFoundException("Endpoint não encontrado.");
         }
 
         long offset = (long) page * size;
-        long totalElements = events.countByEndpointAndOwner(endpointId, userId);
+        long totalElements = events.countByEndpointAndOwner(endpointId, userId, normalizedMethod, from, to);
         List<EventSummaryResponse> content = events
-                .findPageByEndpointAndOwner(endpointId, userId, size, offset)
+                .findPageByEndpointAndOwner(endpointId, userId, normalizedMethod, from, to, size, offset)
                 .stream()
                 .map(EventSummaryResponse::from)
                 .toList();
@@ -60,6 +88,17 @@ public class WebhookEventService {
                 totalPages,
                 offset + content.size() < totalElements
         );
+    }
+
+    private static String normalizeMethodFilter(String httpMethod) {
+        if (httpMethod == null || httpMethod.isBlank()) {
+            return null;
+        }
+        String normalized = httpMethod.trim().toUpperCase(Locale.ROOT);
+        if (!normalized.matches("[A-Z]{1,16}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Filtro de método HTTP inválido.");
+        }
+        return normalized;
     }
 
     @Transactional(readOnly = true)
