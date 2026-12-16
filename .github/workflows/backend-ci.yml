@@ -10,8 +10,22 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+
   build-and-test:
     name: Build and test
     runs-on: ubuntu-latest
@@ -57,3 +71,15 @@ jobs:
           JWT_SECRET: ci-only-secret-not-for-production-0123456789
           CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
           MAIL_ENABLED: "false"
+
+      - name: Upload coverage and SBOM reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-quality-reports
+          path: |
+            target/site/jacoco/
+            target/bom.json
+            target/bom.xml
+          if-no-files-found: warn
+          retention-days: 30
