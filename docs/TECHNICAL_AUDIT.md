@@ -68,7 +68,7 @@ Não existe evidência suficiente para declarar o ambiente de produção pronto 
 - Quotas atômicas por usuário limitam a quantidade de eventos e bytes acumulados de payload, usando lock da linha do usuário durante verificação e inserção.
 - O limite padrão é 100.000 eventos e 1 GiB de payload bruto por usuário; headers e overhead de banco não entram no cálculo.
 - Ao atingir a quota, a ingestão responde HTTP 507.
-- O processo de retenção expõe o backlog de eventos expirados e o total removido por métricas Micrometer/Actuator.
+- O processo de retenção registra backlog e total removido no Micrometer. Actuator mantém health/info expostos por padrão; métricas são opt-in e exigem confirmação de acesso exclusivo a operadores.
 - Testes cobrem validação de ambiente, quotas e métricas de retenção.
 
 **Validação:** CI da PR #18, execução [49908942599](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49908942599), terminou com sucesso: 66 testes, zero falhas, erros ou ignorados.
