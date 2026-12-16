@@ -69,7 +69,7 @@ public class ProductionConfigurationValidator {
         if (!Boolean.parseBoolean(environment.getProperty("MAIL_ENABLED", "false"))) {
             errors.add("MAIL_ENABLED deve ser true para permitir recuperação de senha.");
         }
-        if ("localhost".equalsIgnoreCase(mailHost) || "127.0.0.1".equals(mailHost)) {
+        if (isLoopbackHost(mailHost)) {
             errors.add("MAIL_HOST deve apontar para um servidor SMTP de produção.");
         }
         validatePort("MAIL_PORT", errors);
@@ -128,8 +128,7 @@ public class ProductionConfigurationValidator {
         }
         try {
             URI uri = URI.create(value.substring("jdbc:".length()));
-            if (uri.getHost() == null || uri.getUserInfo() != null || isLocalHost(uri.getHost())
-                    || isPrivateIpLiteral(uri.getHost())) {
+            if (uri.getHost() == null || uri.getUserInfo() != null || isLoopbackHost(uri.getHost())) {
                 errors.add("DB_URL deve apontar para MySQL remoto, sem credenciais embutidas.");
             }
             String query = uri.getRawQuery() == null ? "" : uri.getRawQuery();
@@ -140,6 +139,27 @@ public class ProductionConfigurationValidator {
             }
         } catch (IllegalArgumentException exception) {
             errors.add("DB_URL deve ser uma URL JDBC MySQL válida.");
+        }
+    }
+
+    private static boolean isLoopbackHost(String host) {
+        if (host == null) {
+            return true;
+        }
+        String normalized = host.toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("[") && normalized.endsWith("]")) {
+            normalized = normalized.substring(1, normalized.length() - 1);
+        }
+        if (normalized.equals("localhost") || normalized.endsWith(".localhost")) {
+            return true;
+        }
+        if (!(normalized.contains(":") || normalized.matches("[0-9.]+"))) {
+            return false;
+        }
+        try {
+            return InetAddress.getByName(normalized).isLoopbackAddress();
+        } catch (UnknownHostException exception) {
+            return true;
         }
     }
 
