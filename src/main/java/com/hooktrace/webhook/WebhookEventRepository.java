@@ -129,6 +129,7 @@ public class WebhookEventRepository {
         return jdbcTemplate.query("""
                 SELECT event.id,
                        event.endpoint_id,
+                       endpoint.name AS endpoint_name,
                        event.http_method,
                        event.content_type,
                        event.content_length,
@@ -137,6 +138,76 @@ public class WebhookEventRepository {
                   JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
                  WHERE endpoint.id = ? AND endpoint.user_id = ?
                 """ + filter.sql() + """
+                 ORDER BY event.received_at DESC, event.id DESC
+                 LIMIT ? OFFSET ?
+                """, SUMMARY_ROW_MAPPER, parameters.toArray());
+    }
+
+    /**
+     * Owner-wide event count with optional endpoint, method and time filters.
+     * The owner predicate is always applied before any user-supplied filter.
+     */
+    public long countByOwner(
+            long ownerId,
+            Long endpointId,
+            String httpMethod,
+            Instant from,
+            Instant to
+    ) {
+        SqlFilter filter = buildFilter(httpMethod, from, to);
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(ownerId);
+        String endpointClause = "";
+        if (endpointId != null) {
+            endpointClause = " AND event.endpoint_id = ?";
+            parameters.add(endpointId);
+        }
+        parameters.addAll(filter.parameters());
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE endpoint.user_id = ?
+                """ + endpointClause + filter.sql(), Long.class, parameters.toArray());
+        return count == null ? 0 : count;
+    }
+
+    /**
+     * Owner-wide, stable newest-first event page. Endpoint names are included
+     * so a global history screen can identify the source of each event.
+     */
+    public List<EventSummaryRow> findPageByOwner(
+            long ownerId,
+            Long endpointId,
+            String httpMethod,
+            Instant from,
+            Instant to,
+            int limit,
+            long offset
+    ) {
+        SqlFilter filter = buildFilter(httpMethod, from, to);
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(ownerId);
+        String endpointClause = "";
+        if (endpointId != null) {
+            endpointClause = " AND event.endpoint_id = ?";
+            parameters.add(endpointId);
+        }
+        parameters.addAll(filter.parameters());
+        parameters.add(limit);
+        parameters.add(offset);
+        return jdbcTemplate.query("""
+                SELECT event.id,
+                       event.endpoint_id,
+                       endpoint.name AS endpoint_name,
+                       event.http_method,
+                       event.content_type,
+                       event.content_length,
+                       event.received_at
+                  FROM webhook_events event
+                  JOIN webhook_endpoints endpoint ON endpoint.id = event.endpoint_id
+                 WHERE endpoint.user_id = ?
+                """ + endpointClause + filter.sql() + """
                  ORDER BY event.received_at DESC, event.id DESC
                  LIMIT ? OFFSET ?
                 """, SUMMARY_ROW_MAPPER, parameters.toArray());
@@ -222,6 +293,7 @@ public class WebhookEventRepository {
             new EventSummaryRow(
                     resultSet.getLong("id"),
                     resultSet.getLong("endpoint_id"),
+                    resultSet.getString("endpoint_name"),
                     resultSet.getString("http_method"),
                     resultSet.getString("content_type"),
                     resultSet.getLong("content_length"),
@@ -260,6 +332,7 @@ public class WebhookEventRepository {
     public record EventSummaryRow(
             long id,
             long endpointId,
+            String endpointName,
             String httpMethod,
             String contentType,
             long contentLength,

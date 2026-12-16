@@ -40,6 +40,19 @@ public class WebhookEventService {
     public EventPageResponse list(
             long userId, long endpointId, int page, int size, String httpMethod, Instant from, Instant to
     ) {
+        return listOwned(userId, endpointId, page, size, httpMethod, from, to);
+    }
+
+    @Transactional(readOnly = true)
+    public EventPageResponse listAll(
+            long userId, Long endpointId, int page, int size, String httpMethod, Instant from, Instant to
+    ) {
+        return listOwned(userId, endpointId, page, size, httpMethod, from, to);
+    }
+
+    private EventPageResponse listOwned(
+            long userId, Long endpointId, int page, int size, String httpMethod, Instant from, Instant to
+    ) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -70,14 +83,14 @@ public class WebhookEventService {
         }
         String normalizedMethod = normalizeMethodFilter(httpMethod);
 
-        if (!endpoints.existsByIdAndUser_Id(endpointId, userId)) {
+        if (endpointId != null && !endpoints.existsByIdAndUser_Id(endpointId, userId)) {
             throw new ResourceNotFoundException("Endpoint não encontrado.");
         }
 
         long offset = (long) page * size;
-        long totalElements = events.countByEndpointAndOwner(endpointId, userId, normalizedMethod, from, to);
+        long totalElements = events.countByOwner(userId, endpointId, normalizedMethod, from, to);
         List<EventSummaryResponse> content = events
-                .findPageByEndpointAndOwner(endpointId, userId, normalizedMethod, from, to, size, offset)
+                .findPageByOwner(userId, endpointId, normalizedMethod, from, to, size, offset)
                 .stream()
                 .map(EventSummaryResponse::from)
                 .toList();
