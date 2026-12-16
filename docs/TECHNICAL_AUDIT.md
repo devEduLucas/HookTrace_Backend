@@ -37,9 +37,9 @@ A antiga variável `MANAGEMENT_METRICS_OPERATOR_ONLY=true` foi removida como mec
 
 A branch introduz uma cadeia de segurança exclusiva para `/actuator/**`:
 
-- `/actuator/health/**` permanece público para health checks.
+- `/actuator/health/**` e `/actuator/info` permanecem públicos; os outros endpoints não públicos são negados.
 - `/actuator/metrics` exige HTTP Basic com uma conta dedicada de operador, com role `OPERATOR`.
-- As credenciais vêm de `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD`; a senha de produção deve possuir ao menos 32 bytes UTF-8.
+- As credenciais vêm de `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD`; a senha de produção deve possuir entre 32 e 72 bytes UTF-8 (limite do BCrypt).
 - O usuário de métricas é separado das contas da aplicação e do JWT de usuário. JWT comum não concede acesso às métricas.
 - Os demais endpoints Actuator são negados, inclusive quando a exposição é configurada com wildcard.
 - Sem credenciais configuradas, a aplicação cria credenciais aleatórias apenas em memória, não divulgadas em logs; portanto, habilitar métricas por engano não cria uma conta padrão conhecida.
