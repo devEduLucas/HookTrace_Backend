@@ -87,7 +87,7 @@ public class ReplayService {
 
         try {
             ReplayHttpClient.ReplayHttpResult response = httpClient.send(
-                    requestUri,
+                    replayDestination,
                     method,
                     requestHeaders,
                     event.contentType(),
