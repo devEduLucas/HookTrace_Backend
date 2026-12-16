@@ -76,7 +76,7 @@ class FlywayMigrationTests {
     }
 
     @Test
-    void shouldBackfillExistingEventsIntoThePerUserStorageAggregate() {
+    void shouldRebuildThePerUserStorageAggregateFromLegacyEvents() {
         String email = UUID.randomUUID() + "@storage-migration.test";
         jdbcTemplate.update("""
                 INSERT INTO users (name, email, password_hash)
