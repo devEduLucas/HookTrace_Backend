@@ -127,13 +127,8 @@ public class ProductionConfigurationValidator {
         }
     }
 
-    private static void validatePort(String name, List<String> errors) {
-        String port = System.getenv(name);
-        // Spring's Environment maps environment variables as properties too; this
-        // fallback keeps unit tests independent from the process environment.
-        if (port == null) {
-            port = System.getProperty(name);
-        }
+    private void validatePort(String name, List<String> errors) {
+        String port = environment.getProperty(name);
         if (port == null || port.isBlank()) {
             errors.add(name + " deve ser configurada.");
             return;
