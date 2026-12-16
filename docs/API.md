@@ -116,7 +116,7 @@ Example response:
 }
 ~~~
 
-The body is captured as bytes. The default maximum is 1 MiB. Query strings are limited to 8 KiB and stored as AES-256-GCM ciphertext; the original raw value is decrypted only in memory for an authorized Replay. Event inspection masks common credential parameter names as [REDACTED]. Replay attempt URLs also mask those values in stored responses and history. Sensitive headers are encrypted at rest and shown as [ENCRYPTED] by event inspection. Multipart and form payloads are preserved as raw bytes, not parsed into fields. Ingestion is limited to 120 requests/minute/endpoint by default. Each user is limited to 100,000 events and 1 GiB of cumulative payload bytes by default; these limits are configurable. Headers and database overhead are excluded from the payload-byte calculation.
+The body is captured as bytes. The default maximum is 1 MiB. Query strings are limited to 8 KiB (413 if exceeded) and stored as AES-256-GCM ciphertext; the original raw value is decrypted only in memory for an authorized Replay. Event inspection masks common credential parameter names as [REDACTED]. Replay attempt URLs also mask those values in stored responses and history. Sensitive headers are encrypted at rest and shown as [ENCRYPTED] by event inspection. Multipart and form payloads are preserved as raw bytes, not parsed into fields. Ingestion is limited to 120 requests/minute/endpoint by default. Each user is limited to 100,000 events and 1 GiB of cumulative payload bytes by default; these limits are configurable. Headers and database overhead are excluded from the payload-byte calculation.
 
 ## Events and inspection
 
@@ -188,7 +188,7 @@ Example response:
 {
   "id": 88,
   "eventId": 985,
-  "destinationUrl": "https://api.example.com/webhooks?source=checkout&reference=123",
+  "destinationUrl": "https://api.example.com/webhooks?source=checkout&api_key=[REDACTED]&reference=123",
   "responseStatus": 201,
   "responseHeaders": {"content-type":["application/json"]},
   "responseBodyBase64": "eyJvayI6dHJ1ZX0=",
@@ -269,6 +269,9 @@ eventsByDay includes zero-count days in the selected period. The API returns up 
 | EVENT_RETENTION_DAYS | 90 | Delete events and their Replay attempts after this many days; 0 disables automatic retention. |
 | EVENT_STORAGE_MAX_EVENTS_PER_USER | 100000 | Maximum number of stored events per user. |
 | EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER | 1073741824 | Maximum cumulative raw payload bytes per user (1 GiB); excludes headers and DB overhead. |
+| APP_ENV | local | Set to production to enable startup validation of required secrets, SMTP, HTTPS, CORS and Replay settings. |
+| INGESTION_QUERY_ENCRYPTION_KEY | derived locally | Independent stable AES-256-GCM key for original query strings; required explicitly in production. |
+| DB_URL | local MySQL | Production JDBC URL must use MySQL TLS with sslMode=VERIFY_IDENTITY. |
 
 Authentication tokens are cleaned daily at 03:17 UTC. Expired webhook events are cleaned daily at 04:17 UTC in bounded batches. The metrics `hooktrace.retention.expired.events.pending` and `hooktrace.retention.expired.events.deleted` expose cleanup backlog and cumulative deletions. Production must configure separate stable `INGESTION_ENCRYPTION_KEY` and `INGESTION_QUERY_ENCRYPTION_KEY` secrets, each at least 32 bytes and distinct from the JWT secret; key rotation requires re-encrypting the corresponding historical records. Set `APP_ENV=production` to activate startup validation of critical SMTP, secret, HTTPS URL, CORS and Replay settings.
 
