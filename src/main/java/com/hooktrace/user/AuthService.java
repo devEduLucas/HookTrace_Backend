@@ -65,7 +65,10 @@ public class AuthService {
      * Locks the account row before checking the password and issuing a session.
      * Failed-login counters must commit even though the API returns HTTP 401.
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ResponseStatusException.class)
+    @Transactional(
+            isolation = Isolation.READ_COMMITTED,
+            noRollbackFor = {ResponseStatusException.class, com.hooktrace.security.RateLimitExceededException.class}
+    )
     public TokenResponse login(LoginRequest request, String clientIp) {
         String email = normalize(request.email());
         rateLimiter.ensureLoginAllowed(email, clientIp);
