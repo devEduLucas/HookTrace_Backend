@@ -1,7 +1,6 @@
 package com.hooktrace.webhook;
 
 import com.hooktrace.common.exception.ResourceNotFoundException;
-import com.hooktrace.endpoint.WebhookEndpointRepository;
 import com.hooktrace.user.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
