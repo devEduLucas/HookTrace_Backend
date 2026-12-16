@@ -182,7 +182,7 @@ public class ReplayAttemptRepository {
         return new ReplayAttemptRow(
                 resultSet.getLong("id"),
                 resultSet.getLong("event_id"),
-                resultSet.getString("destination_url"),
+                QueryStringMasker.maskUrl(resultSet.getString("destination_url")),
                 responseStatus,
                 deserializeHeaders(resultSet.getString("response_headers")),
                 body,
