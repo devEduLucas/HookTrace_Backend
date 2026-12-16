@@ -151,9 +151,15 @@ public class AuthRateLimiter {
         ensureAllowed("login-ip", safeIp(ipAddress));
     }
 
+    /**
+     * Consumes the failed-login slots with the same serialized check/increment/
+     * check operation used by other limits. This is important for the shared IP
+     * bucket: requests against different accounts do not share an account lock.
+     */
+    @Transactional(noRollbackFor = RateLimitExceededException.class)
     public void recordLoginFailure(String normalizedEmail, String ipAddress) {
-        increment("login-account", normalizedEmail, accountMaxFailures, accountWindow, accountBlock);
-        increment("login-ip", safeIp(ipAddress), ipMaxFailures, ipWindow, ipBlock);
+        consume("login-account", normalizedEmail, accountMaxFailures, accountWindow, accountBlock);
+        consume("login-ip", safeIp(ipAddress), ipMaxFailures, ipWindow, ipBlock);
     }
 
     public void clearLoginAccountFailures(String normalizedEmail) {
