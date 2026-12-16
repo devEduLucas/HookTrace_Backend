@@ -1,0 +1,55 @@
+name: OSV-Scanner Scheduled Scan
+
+on:
+  schedule:
+    - cron: "30 12 * * 1"
+  push:
+    branches:
+      - main
+
+permissions:
+  actions: read
+  security-events: write
+  contents: read
+
+jobs:
+  build-sbom:
+    name: Build resolved Maven dependency SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Make Maven Wrapper executable
+        run: chmod +x mvnw
+
+      - name: Build resolved dependency SBOM
+        run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+
+      - name: Upload dependency SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: hooktrace-dependency-sbom
+          path: target/bom.json
+          if-no-files-found: error
+          retention-days: 2
+
+  scan-scheduled:
+    name: Scan resolved transitive dependencies
+    needs: build-sbom
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.7.1
+    with:
+      download-artifact: hooktrace-dependency-sbom
+      scan-args: |-
+        --lockfile=./bom.json
+    permissions:
+      actions: read
+      security-events: write
+      contents: read
