@@ -24,13 +24,16 @@ public class WebhookEventService {
 
     private final WebhookEndpointRepository endpoints;
     private final WebhookEventRepository events;
+    private final QueryStringEncryptionService queryEncryption;
 
     public WebhookEventService(
             WebhookEndpointRepository endpoints,
-            WebhookEventRepository events
+            WebhookEventRepository events,
+            QueryStringEncryptionService queryEncryption
     ) {
         this.endpoints = endpoints;
         this.events = events;
+        this.queryEncryption = queryEncryption;
     }
 
     @Transactional(readOnly = true)
@@ -111,7 +114,9 @@ public class WebhookEventService {
                 event.endpointId(),
                 event.httpMethod(),
                 event.headers(),
-                event.rawQueryString(),
+                QueryStringMasker.mask(event.rawQueryCiphertext() == null
+                        ? event.rawQueryString()
+                        : queryEncryption.decrypt(event.rawQueryCiphertext())),
                 event.contentType(),
                 event.contentLength(),
                 Base64.getEncoder().encodeToString(event.payload() == null ? new byte[0] : event.payload()),

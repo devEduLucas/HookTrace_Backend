@@ -5,7 +5,6 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -42,18 +41,19 @@ public class WebhookEventRepository {
                         headers,
                         query_parameters,
                         raw_query_string,
+                        raw_query_ciphertext,
                         sensitive_headers_ciphertext,
                         payload,
                         content_type,
                         content_length,
                         received_at
                     )
-                    VALUES (?, ?, CAST(? AS JSON), NULL, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
+                    VALUES (?, ?, CAST(? AS JSON), NULL, NULL, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
                     """, Statement.RETURN_GENERATED_KEYS);
             statement.setLong(1, event.endpointId());
             statement.setString(2, event.httpMethod());
             statement.setString(3, headersJson);
-            statement.setString(4, event.rawQueryString());
+            statement.setBytes(4, event.rawQueryCiphertext());
             statement.setBytes(5, event.sensitiveHeadersCiphertext());
             statement.setBytes(6, event.payload());
             statement.setString(7, event.contentType());
@@ -164,6 +164,7 @@ public class WebhookEventRepository {
                        event.http_method,
                        event.headers,
                        event.raw_query_string,
+                       event.raw_query_ciphertext,
                        event.payload,
                        event.content_type,
                        event.content_length,
@@ -221,6 +222,7 @@ public class WebhookEventRepository {
                     resultSet.getString("http_method"),
                     deserializeHeaders(resultSet.getString("headers")),
                     resultSet.getString("raw_query_string"),
+                    resultSet.getBytes("raw_query_ciphertext"),
                     resultSet.getBytes("payload"),
                     resultSet.getString("content_type"),
                     resultSet.getLong("content_length"),
@@ -231,7 +233,7 @@ public class WebhookEventRepository {
             long endpointId,
             String httpMethod,
             Map<String, List<String>> headers,
-            String rawQueryString,
+            byte[] rawQueryCiphertext,
             byte[] sensitiveHeadersCiphertext,
             byte[] payload,
             String contentType,
@@ -255,6 +257,7 @@ public class WebhookEventRepository {
             String httpMethod,
             Map<String, List<String>> headers,
             String rawQueryString,
+            byte[] rawQueryCiphertext,
             byte[] payload,
             String contentType,
             long contentLength,

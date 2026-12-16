@@ -43,6 +43,22 @@ class FlywayMigrationTests {
         );
     }
 
+
+    @Test
+    void shouldStoreReplayDestinationUrlsAsMediumTextToAllowMaskingExpansion() {
+        String columnType = jdbcTemplate.queryForObject(
+                """
+                SELECT column_type
+                  FROM information_schema.columns
+                 WHERE table_schema = DATABASE()
+                   AND table_name = 'replay_attempts'
+                   AND column_name = 'destination_url'
+                """,
+                String.class
+        );
+        assertEquals("mediumtext", columnType.toLowerCase(java.util.Locale.ROOT));
+    }
+
     @Test
     void shouldAddReplayResponseTruncationColumn() {
         Integer columnCount = jdbcTemplate.queryForObject(
