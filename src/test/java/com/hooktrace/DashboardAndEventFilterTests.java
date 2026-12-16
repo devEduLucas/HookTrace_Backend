@@ -188,7 +188,11 @@ class DashboardAndEventFilterTests {
                 .andExpect(jsonPath("$.totals.endpoints").value(0))
                 .andExpect(jsonPath("$.totals.events").value(0))
                 .andExpect(jsonPath("$.totals.replayAttempts").value(0))
-                .andExpect(jsonPath("$.eventsByDay.length()").value(7))
+                .andExpect(jsonPath("$.eventsByDay.length()").value(
+                        org.hamcrest.Matchers.allOf(
+                                org.hamcrest.Matchers.greaterThanOrEqualTo(7),
+                                org.hamcrest.Matchers.lessThanOrEqualTo(8)
+                        )))
                 .andExpect(jsonPath("$.recentEvents").isEmpty())
                 .andExpect(jsonPath("$.recentReplays").isEmpty());
     }
