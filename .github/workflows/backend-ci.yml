@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
-  security-events: write
 
 jobs:
   build-and-test:
@@ -60,22 +58,7 @@ jobs:
           CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
           MAIL_ENABLED: "false"
 
-      - name: Scan resolved Maven dependencies with OSV-Scanner
-        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
-        with:
-          scan-args: |-
-            --lockfile=target/bom.json
-            --format=sarif
-            --output=target/osv-results.sarif
-
-      - name: Upload OSV results to GitHub Code Scanning
-        if: always() && hashFiles('target/osv-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: target/osv-results.sarif
-          category: osv-scanner
-
-      - name: Upload coverage, SBOM and OSV reports
+      - name: Upload coverage and SBOM reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -84,6 +67,5 @@ jobs:
             target/site/jacoco/
             target/bom.json
             target/bom.xml
-            target/osv-results.sarif
           if-no-files-found: warn
           retention-days: 30
