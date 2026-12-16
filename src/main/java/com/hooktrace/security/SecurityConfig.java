@@ -54,11 +54,11 @@ public class SecurityConfig {
     @Order(2)
     SecurityFilterChain actuatorFilterChain(HttpSecurity http) throws Exception {
         return http
-                .securityMatcher("/actuator/**")
+                .securityMatcher("/actuator", "/actuator/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/actuator/metrics", "/actuator/metrics/**").hasRole("OPERATOR")
                         .anyRequest().denyAll())
                 .httpBasic(Customizer.withDefaults())
