@@ -37,7 +37,7 @@ Não existe evidência suficiente para declarar o ambiente de produção pronto 
 **Risco original:** a query string integral era persistida em texto puro, devolvida no detalhe do evento e reaproveitada no Replay. URLs de tentativas também podiam reter esses parâmetros.
 
 **Correção submetida na PR #17:**
-- Migrations V5 e V6 adicionam o armazenamento de query em ciphertext e aumentam `replay_attempts.destination_url` para 8.192 caracteres, alinhando o banco ao limite de URL final do Replay.
+- A migration V5 adiciona o armazenamento de query em ciphertext; V6 altera `replay_attempts.destination_url` para MEDIUMTEXT, evitando truncamento quando o masking expande URLs. O serviço mantém o limite da URL final enviada em 8 KiB.
 - Teste de regressão reproduz Replay com query acima de 2 KiB e confirma o salvamento/consulta do histórico após o envio.
 - `QueryStringEncryptionService` protege a query original com AES-256-GCM e subchave derivada para esse propósito.
 - A ingestão limita a query string a 8 KiB e persiste o ciphertext.
