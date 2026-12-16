@@ -47,7 +47,7 @@ public class LegacyWebhookQueryMigration implements ApplicationRunner {
         int migratedQueries = encryptLegacyQueries();
         int sanitizedReplayUrls = sanitizeLegacyReplayUrls();
         jdbcTemplate.update(
-                "INSERT INTO hooktrace_data_migrations (migration_key, completed_at) VALUES (?, UTC_TIMESTAMP(6))",
+                "INSERT IGNORE INTO hooktrace_data_migrations (migration_key, completed_at) VALUES (?, UTC_TIMESTAMP(6))",
                 MIGRATION_KEY
         );
         if (migratedQueries > 0 || sanitizedReplayUrls > 0) {
