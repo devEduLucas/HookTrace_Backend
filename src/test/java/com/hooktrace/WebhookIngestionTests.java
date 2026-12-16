@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.hooktrace.webhook.SensitiveHeaderEncryptionService;
+import com.hooktrace.webhook.QueryStringEncryptionService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +39,9 @@ class WebhookIngestionTests {
     @Autowired
     private SensitiveHeaderEncryptionService headerEncryption;
 
+    @Autowired
+    private QueryStringEncryptionService queryEncryption;
+
     @Test
     void shouldCaptureRawRequestAndEncryptSensitiveHeaders() throws Exception {
         CaptureEndpoint endpoint = createEndpoint();
@@ -45,7 +49,7 @@ class WebhookIngestionTests {
 
         String response = mockMvc.perform(post("/api/v1/ingest/" + endpoint.publicToken())
                         .with(request -> {
-                            request.setQueryString("reference=one%2Ftwo&tag=a&tag=b");
+                            request.setQueryString("reference=one%2Ftwo&api_key=private-query-secret&tag=a&tag=b");
                             return request;
                         })
                         .header("Authorization", "Bearer incoming-secret")
@@ -60,9 +64,22 @@ class WebhookIngestionTests {
                 .andReturn().getResponse().getContentAsString();
 
         long eventId = ((Number) JsonPath.read(response, "$.eventId")).longValue();
-        String rawQuery = jdbcTemplate.queryForObject(
+        String legacyRawQuery = jdbcTemplate.queryForObject(
                 "SELECT raw_query_string FROM webhook_events WHERE id = ?", String.class, eventId);
-        assertEquals("reference=one%2Ftwo&tag=a&tag=b", rawQuery);
+        assertNull(legacyRawQuery);
+        byte[] encryptedQuery = jdbcTemplate.queryForObject(
+                "SELECT raw_query_ciphertext FROM webhook_events WHERE id = ?", byte[].class, eventId);
+        assertFalse(new String(encryptedQuery, StandardCharsets.UTF_8).contains("private-query-secret"));
+        assertEquals("reference=one%2Ftwo&api_key=private-query-secret&tag=a&tag=b",
+                queryEncryption.decrypt(encryptedQuery));
+
+        String eventDetails = mockMvc.perform(get("/api/v1/events/" + eventId)
+                        .header("Authorization", "Bearer " + endpoint.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rawQueryString").value(
+                        "reference=one%2Ftwo&api_key=[REDACTED]&tag=a&tag=b"))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(eventDetails.contains("private-query-secret"));
 
         byte[] storedPayload = jdbcTemplate.queryForObject(
                 "SELECT payload FROM webhook_events WHERE id = ?", byte[].class, eventId);
