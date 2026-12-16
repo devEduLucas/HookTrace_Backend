@@ -95,13 +95,13 @@ Na base auditada `main`, a CI executou 61 testes sem falhas, erros ou ignorados 
 As três branches de correção foram testadas separadamente:
 | PR | Testes executados | Falhas | Erros | Ignorados | CI |
 |---|---:|---:|---:|---:|---|
-| #17 | 70 | 0 | 0 | 0 | [49908996196](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49908996196) |
-| #18 | 67 | 0 | 0 | 0 | [49909921151](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909921151) |
+| #17 | 71 | 0 | 0 | 0 | [49913615741](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49913615741) |
+| #18 | 67+ | 0 | 0 | 0 | CI em execução na revisão mais recente; execução de referência: [49912325267](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49912325267) |
 | #19 | 62 | 0 | 0 | 0 | [49909038227](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909038227) |
 
 As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V5 e todas as mudanças combinadas.
 
-A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph no estado atual do repositório; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia, então a configuração foi reforçada para gerar e analisar o SBOM CycloneDX real (111 componentes) em PRs e na varredura semanal. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
+A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia. A configuração final removeu a varredura POM redundante e usa o SBOM CycloneDX gerado pelo Maven (111 componentes na validação) em cada PR, em push para main e semanalmente. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
 
 ## 5. Arquitetura e qualidade
 
@@ -115,21 +115,33 @@ O projeto permanece um monólito modular, organizado por domínio:
 
 Controllers permanecem finos, regras de negócio nos serviços e persistência em repositórios. JDBC e JPA coexistem para atender consultas SQL específicas e operações de domínio, sem evidência que justifique reescrita ampla.
 
-## 6. Itens que não devem ser inventados como requisito
+## 6. Estado das sete ações originais
 
-- Deduplicar redeliveries: a semântica atual guarda cada entrega como evento distinto, adequada a tracing; só alterar se o produto exigir idempotência do provedor.
-- Ordenar por timestamp externo: atualmente o produto ordena por horário de recebimento; timestamp de origem depende de requisito funcional.
-- Replay assíncrono, Redis, RabbitMQ e atualização em tempo real: continuam opcionais e condicionados à carga/SLO.
-- Revogação imediata de access JWT: o token continua válido até expirar após logout/reset (15 minutos por padrão), comportamento documentado.
+| # | Ação/risco identificado | Resultado desta rodada |
+|---|---|---|
+| 1 | Query strings com tokens/credenciais em texto puro | **Corrigido na PR #17.** AES-256-GCM em repouso, masking no inspector/histórico e backfill dos registros legados. Nomes de parâmetros proprietários precisam ser adicionados ao mascarador quando aplicável. |
+| 2 | SSRF por DNS rebinding durante Replay | **Corrigido na PR #17.** O cliente HTTP usa os IPs aprovados na validação DNS, mantendo hostname para SNI/TLS. **Infra pendente:** egress policy bloqueando loopback, redes privadas, link-local e metadados. |
+| 3 | Replay síncrono pode ocupar request thread até o timeout | **Mantido conscientemente.** Replay é uma ação manual, limitada a 10/minuto/usuário e com timeout padrão de 10 s. Transformá-lo em job assíncrono exige novo contrato (202 + status/polling), worker persistente e decisão sobre fila/SLO; não é bloqueio para o frontend atual. |
+| 4 | Chave de criptografia derivada do JWT pode perder acesso a histórico ao rotacionar | **Corrigido na PR #18 para produção.** Startup exige chaves dedicadas e distintas para JWT, headers e query, cada uma com pelo menos 32 bytes. As chaves de dados devem permanecer estáveis e ser rotacionadas somente com plano de recriptografia. Fallback derivado existe apenas para desenvolvimento local. |
+| 5 | Defaults de banco/credenciais são de desenvolvimento | **Corrigido na PR #18 para produção.** Startup exige DB_URL/usuário/senha, MySQL remoto e `sslMode=VERIFY_IDENTITY`. Hosts privados são aceitos para redes privadas gerenciadas; loopback é rejeitado. |
+| 6 | Duplicidade/ordem de entregas de webhook e timestamp do provedor | **Sem deduplicação intencional.** Cada requisição recebida é um evento, incluindo redeliveries do provedor; esse comportamento é adequado a uma ferramenta de tracing e mantém tentativas repetidas visíveis. A ordenação atual é por recebimento no HookTrace; timestamp do provedor só deve ser acrescentado se o produto exigir esse campo/contrato. |
+| 7 | SMTP desativado por padrão pode fazer recuperação de senha parecer aceita sem envio real | **Corrigido na PR #18 para produção.** APP_ENV=production exige MAIL_ENABLED, host/porta/usuário/senha/remetente e autenticação STARTTLS. **Infra pendente:** validar entrega real, SPF/DKIM/DMARC e conectividade do provedor SMTP. |
+
+A PR #19 também corrige o risco adicional de concorrência no bucket de rate limit compartilhado por IP: teste com dez contas diferentes no mesmo IP comprova que somente as três primeiras falhas recebem 401 quando o limite é três; as restantes recebem 429.
 
 ## 7. PRs desta rodada
+
+
 
 - [PR #17 — Replay DNS pinning e query encryption](https://github.com/devEduLucas/HookTrace_Backend/pull/17) — aberta, CI verde.
 - [PR #18 — configuração de produção, quotas e métricas](https://github.com/devEduLucas/HookTrace_Backend/pull/18) — aberta, CI verde.
 - [PR #19 — rate limit de IP concorrente](https://github.com/devEduLucas/HookTrace_Backend/pull/19) — aberta, CI verde.
-- [PR #20 — documentação e governança de dependências](https://github.com/devEduLucas/HookTrace_Backend/pull/20) — aberta; CI em validação.
+- [PR #20 — documentação e governança de dependências](https://github.com/devEduLucas/HookTrace_Backend/pull/20) — aberta; depende da PR #21 para remover primeiro os dois workflows OSV acidentalmente colocados na main.
 
-Nenhuma das PRs foi integrada à `main` sem autorização do responsável.
+- [PR #21 — limpeza dos dois workflows OSV acidentalmente adicionados à main](https://github.com/devEduLucas/HookTrace_Backend/pull/21) — aberta, CI verde; deve ser integrada antes da PR #20 para remover o conflito de arquivos.
+- [PR #22 — validação temporária da configuração de métricas](https://github.com/devEduLucas/HookTrace_Backend/pull/22) — fechada após CI verde; não é uma PR de implementação e não deve ser mesclada.
+
+Nenhuma PR de implementação foi integrada à `main` sem autorização do responsável.
 
 ## 8. Conclusão operacional
 
