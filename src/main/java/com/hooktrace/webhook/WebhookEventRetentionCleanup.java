@@ -50,7 +50,7 @@ public class WebhookEventRetentionCleanup {
             WebhookEventRepository events,
             PlatformTransactionManager transactionManager,
             MeterRegistry meterRegistry,
-            @Value("$" + "{app.data-retention.event-days:90}") int retentionDays
+            @Value("${app.data-retention.event-days:90}") int retentionDays
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.users = users;
