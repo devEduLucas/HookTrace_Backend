@@ -147,8 +147,11 @@ public class WebhookEventService {
         // remain serialized while the database trigger adjusts the counters.
         users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+        WebhookEventRepository.StorageUsage usage = events.findEventStorageUsageByIdAndOwner(eventId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Evento não encontrado."));
         if (events.deleteByIdAndOwner(eventId, userId) == 0) {
             throw new ResourceNotFoundException("Evento não encontrado.");
         }
+        events.decreaseStorageUsage(userId, usage.eventCount(), usage.payloadBytes());
     }
 }
