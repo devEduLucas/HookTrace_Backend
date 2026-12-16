@@ -837,3 +837,6 @@ Construir uma plataforma útil para desenvolvedores que precisam entender o comp
 O HookTrace deverá evoluir de uma API inicial para um serviço capaz de receber, registrar, inspecionar e reproduzir Webhooks de maneira controlada.
 
 **HookTrace — Understand every request.**
+
+
+<!-- Temporary validation marker for PR #20's resolved SBOM workflow; remove before closing validation PR. -->
