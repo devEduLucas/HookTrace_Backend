@@ -1,155 +1,113 @@
-# Auditoria e plano de finalização — HookTrace Backend
+# Auditoria técnica — HookTrace Backend
 
 **Repositório:** `devEduLucas/HookTrace_Backend`  
-**Última base auditada:** `main` em `57f78553348db78cf10aff531e6c57f0d334c767` (16/12/2026).  
-**Stack:** Java 21, Spring Boot 4.2.0, Maven 3.10.3, MySQL 8.4 e Flyway.  
-**Escopo:** código de produção, seis migrations (V1–V6 nas branches de correção), configuração, documentação, workflows de CI/supply-chain e testes unitários/de integração de autenticação, ingestão, Replay, quotas e retenção.
+**Base de referência:** `main` em `b2f3e3b2324eadf21bf54eb74c447c20b6365d0d` (16/12/2026).  
+**Branch desta rodada:** `fix/close-backend-audit-gaps`.  
+**Stack:** Java 21, Spring Boot 4.2.0, Maven, MySQL 8.4 e Flyway.
 
-> **Estado das correções:** as alterações desta rodada estão organizadas em três PRs de código independentes. Todas as três execuções de CI terminaram com sucesso. As PRs permanecem abertas e ainda não foram integradas à `main`; por isso, esta auditoria distingue o estado atual da base e os resultados das branches de correção.
+> Esta auditoria descreve a base integrada e as correções preparadas nesta branch. As alterações desta branch ainda precisam passar pela CI da PR e ser revisadas; não foram aplicadas diretamente em `main`.
 
-## 1. Veredito
+## 1. Situação da base integrada
 
-O backend oferece os fluxos funcionais previstos para iniciar a implementação do frontend: autenticação, endpoints de captura, ingestão, consulta de eventos, Replay, Dashboard, retenção e rate limits.
+As PRs de implementação #17, #18, #19, #20 e #21 foram integradas à `main`. A validação combinada da base integrada foi concluída:
 
-A base `main` auditada ainda não contém as três correções de segurança/produção desta rodada. Elas foram implementadas em branches e passaram individualmente pela CI, mas o resultado combinado após integração ainda precisa ser validado em uma única execução sobre a `main` atualizada.
+- [Backend CI — execução 49925752949](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49925752949): **87 testes**, zero falhas, zero erros e zero ignorados; Java 21 e MySQL 8.4.13; `clean verify` concluído com sucesso.
+- [OSV scheduled scan — execução 49925753536](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49925753536): concluído com sucesso.
+- O artefato `backend-quality-reports` da execução de CI contém JaCoCo e SBOM CycloneDX. A cobertura observada na base foi de aproximadamente **91% de instruções e 65% de branches**.
 
-Não existe evidência suficiente para declarar o ambiente de produção pronto até que segredos reais, SMTP, TLS do banco, egress de rede e proxies confiáveis sejam configurados e verificados no provedor de hospedagem.
+O resultado acima pertence à `main` antes das alterações desta branch. A nova execução combinada deverá ser conferida na PR antes do merge.
 
-## 2. Bloqueios e correções submetidas
+## 2. Correções desta rodada
 
-### 2.1 Replay: DNS rebinding / SSRF
+### 2.1 Histórico global de eventos
 
-**Risco original:** `OutboundUrlPolicy` resolvia o hostname e validava os IPs, enquanto o cliente HTTP podia resolver novamente o hostname ao conectar.
+A API passa a disponibilizar:
 
-**Correção submetida na PR #17:**
-- `OutboundUrlPolicy.validateDestination` retorna URI, hostname e a lista exata de endereços aprovados.
-- `ValidatedDnsResolver` entrega ao Apache HttpClient somente os endereços validados e rejeita qualquer hostname diferente.
-- O transporte mantém o hostname original para SNI e verificação do certificado TLS.
-- Redirects e retries automáticos ficam desativados; permanecem limites de conexão, resposta, headers e timeout.
-- Testes cobrem respostas DNS mistas (pública + privada), uso dos endereços aprovados e recusa a um segundo hostname.
+`GET /api/v1/events?page=0&size=25`
 
-**Validação mais recente:** CI da PR #17, execução [49917433687](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917433687), terminou com sucesso: 73 testes, zero falhas, erros ou ignorados. A análise de dependências também terminou verde em [49917434055](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917434055).
+Filtros opcionais: `endpointId`, `httpMethod`, `from` e `to`. A resposta paginada inclui `endpointId` e `endpointName`, além do método, tipo, tamanho e data de recebimento. Os resultados são sempre filtrados pelo proprietário autenticado. Um `endpointId` de outro usuário retorna 404.
 
-**Limite operacional restante:** a infraestrutura ainda deve bloquear egress para loopback, redes privadas, link-local e endpoints de metadados. Pinning no cliente é uma camada de defesa, não substitui firewall/egress policy.
+A rota anterior `GET /api/v1/endpoints/{id}/events` continua disponível e compatível. A consulta global usa a mesma validação de paginação, período máximo de 90 dias e normalização de método.
 
-### 2.2 Query strings: credenciais em texto claro
+Teste de regressão adicionado para múltiplos endpoints, ordenação, paginação, filtro por endpoint/método e isolamento entre usuários.
 
-**Risco original:** a query string integral era persistida em texto puro, devolvida no detalhe do evento e reaproveitada no Replay. URLs de tentativas também podiam reter esses parâmetros.
+### 2.2 Proteção efetiva do Actuator
 
-**Correção submetida na PR #17:**
-- A migration V5 adiciona o armazenamento de query em ciphertext; V6 altera `replay_attempts.destination_url` para MEDIUMTEXT, evitando truncamento quando o masking expande URLs. O serviço mantém o limite da URL final enviada em 8 KiB.
-- Teste de regressão reproduz Replay com query acima de 2 KiB e confirma o salvamento/consulta do histórico após o envio.
-- O mascaramento de URL ocorre no mapper tanto para o detalhe da tentativa quanto para a listagem; por isso registros legados não revelam query secrets nem antes do backfill de startup.
-- `QueryStringEncryptionService` protege a query original com AES-256-GCM e subchave derivada para esse propósito.
-- A ingestão limita a query string a 8 KiB e persiste o ciphertext.
-- A inspeção mascara nomes comuns de credenciais com `[REDACTED]`.
-- O Replay autorizado descriptografa a query apenas em memória, preservando os valores enviados ao destino.
-- URLs de tentativas retornadas e persistidas têm os valores reconhecidos como sensíveis mascarados; o read-time masking cobre tanto detalhe quanto listagem de registros legados, mesmo antes da execução do backfill de startup.
-- `LegacyWebhookQueryMigration` migra registros antigos em lotes e mascara URLs de tentativas históricas, com marcador para execução única por banco.
-- Testes cobrem encryption/decryption, adulteração de ciphertext, nonce novo, masking e o fluxo ponta a ponta.
+A antiga variável `MANAGEMENT_METRICS_OPERATOR_ONLY=true` foi removida como mecanismo de segurança: ela apenas declarava uma intenção e não autenticava ninguém.
 
-**Validação:** CI mais recente da PR #17: 73 testes, zero falhas/erros/ignorados. O teste legado confirma masking antes e depois do backfill.
+A branch introduz uma cadeia de segurança exclusiva para `/actuator/**`:
 
-**Limite conhecido:** mascaramento por nome de parâmetro reconhece nomes comuns (api_key, token, secret, signature etc.), mas não consegue inferir todos os nomes proprietários. A lista deve ser ampliada conforme os provedores usados pelos usuários. O replay usa a query original; o histórico visual não a revela para chaves reconhecidas.
+- `/actuator/health/**` permanece público para health checks.
+- `/actuator/metrics` exige HTTP Basic com uma conta dedicada de operador, com role `OPERATOR`.
+- As credenciais vêm de `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD`; a senha de produção deve possuir ao menos 32 bytes UTF-8.
+- O usuário de métricas é separado das contas da aplicação e do JWT de usuário. JWT comum não concede acesso às métricas.
+- Os demais endpoints Actuator são negados, inclusive quando a exposição é configurada com wildcard.
+- Sem credenciais configuradas, a aplicação cria credenciais aleatórias apenas em memória, não divulgadas em logs; portanto, habilitar métricas por engano não cria uma conta padrão conhecida.
+- Quando métricas ou wildcard forem expostos, o validador de produção exige as credenciais dedicadas.
 
-### 2.3 Rate limit compartilhado de login por IP
+Foram adicionados testes para acesso anônimo, JWT comum, credencial incorreta, operador válido e bloqueio de outros endpoints Actuator. A proteção de aplicação deve ser complementada por TLS e restrição de ingress/rede.
 
-**Risco original:** requisições concorrentes para contas diferentes podiam ultrapassar temporariamente o bucket comum de IP, já que o lock da conta não serializava outras contas.
+### 2.3 Histórico de falhas na preparação do Replay
 
-**Correção submetida na PR #19:**
-- Falhas de login por conta e por IP passam pela sequência atômica verificar → incrementar → verificar.
-- A transação preserva o contador quando a resposta é HTTP 429.
-- Teste concorrente envia dez falhas para contas diferentes no mesmo IP, com limite três.
+Antes desta alteração, a tentativa só era persistida depois da preparação da URL, descriptografia da query e dos headers. Erros nessas etapas desapareciam do histórico.
 
-**Validação:** CI da PR #19, execução [49909038227](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909038227), terminou com sucesso: 62 testes, zero falhas, erros ou ignorados.
+Agora, após o evento ser localizado e a solicitação passar pelo rate limit, o Replay registra uma tentativa mesmo quando a preparação falha. O resultado é `successful=false`, `responseStatus=null` e `errorCode=REPLAY_PREPARATION_FAILED`. Não é enviada chamada de saída nesses casos. Falhas de transporte e respostas HTTP mantêm seus códigos e comportamentos existentes. Requisições bloqueadas pelo rate limit continuam sem gerar tentativa.
 
-### 2.4 Configuração e limites de produção
+Teste de regressão adicionado para ciphertext de query corrompido, garantindo que a tentativa malsucedida apareça no histórico.
 
-**Correção submetida na PR #18:**
-- `APP_ENV=production` ativa validação de startup para segredos independentes, SMTP autenticado com STARTTLS, URLs HTTPS, CORS HTTPS público, Replay sem HTTP/endereços privados, proxy strategy, credenciais e URL de MySQL com TLS verificado (`sslMode=VERIFY_IDENTITY`).
-- Quotas atômicas por usuário limitam a quantidade de eventos e bytes acumulados de payload, usando lock da linha do usuário durante verificação e inserção.
-- O limite padrão é 100.000 eventos e 1 GiB de payload bruto por usuário; headers e overhead de banco não entram no cálculo.
-- Ao atingir a quota, a ingestão responde HTTP 507.
-- O processo de retenção registra backlog e total removido no Micrometer. Actuator mantém health/info expostos por padrão; métricas são opt-in e exigem confirmação de acesso exclusivo a operadores.
-- Testes cobrem validação de ambiente, MySQL privado com TLS, quotas concorrentes entre endpoints, métricas de retenção, montagem/falha do envio SMTP com JavaMailSender simulado e proteção quando `MANAGEMENT_WEB_EXPOSURE=*` expõe todos os endpoints do Actuator.
+### 2.4 Contabilização do limite compartilhado por IP
 
-**Validação mais recente:** CI da PR #18, execução [49920296034](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49920296034), terminou com sucesso: 74 testes, zero falhas, erros ou ignorados, incluindo dois testes do envio SMTP simulado e a regressão para exposição wildcard do Actuator. O scan OSV também passou em [49920296277](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49920296277).
+A contabilização das falhas de login agora consome primeiro o bucket compartilhado de IP e depois o bucket da conta. Assim, quando o limite por conta bloqueia uma tentativa, a mesma requisição não deixa de ser contabilizada no IP compartilhado. O teste cobre a fronteira entre o primeiro slot permitido, o bloqueio da conta e o bloqueio por IP.
 
-**Limite operacional restante:** validação de formato no startup não prova conectividade real ao SMTP, truststore/CA do banco, egress de rede, DNS público ou funcionamento do proxy. Essas verificações estão no checklist operacional.
+### 2.5 Gate mínimo de cobertura
 
-## 3. Endpoints e regras de negócio
+O JaCoCo continua gerando o relatório e passa também a executar `check` durante `verify`. O build falha quando a cobertura global fica abaixo de:
 
-A auditoria da base `main` não encontrou divergência confirmada de método HTTP, status, autenticação ou autorização nos contratos atuais:
-- Cadastro de usuário retorna 201; login e refresh retornam 200; logout retorna 204.
-- Endpoints são protegidos por JWT e filtrados por proprietário.
-- Ingestão usa token público opaco e retorna 202.
-- Listagem e detalhe de eventos são restritos ao proprietário; recurso de outro usuário retorna 404.
-- Replay retorna 201 porque persiste uma tentativa mesmo quando o destino responde não-2xx ou falha de rede.
-- Dashboard é protegido e valida o período.
-- Exclusão de endpoint, evento e tentativa respeita integridade referencial e isolamento.
+- **80% de instruções** (`INSTRUCTION`);
+- **50% de branches** (`BRANCH`).
 
-A API deve ser atualizada para incluir explicitamente HTTP 413 (corpo/query acima do limite) e 507 (quota por usuário atingida), além dos códigos já documentados.
+Esses pisos foram definidos abaixo dos resultados observados na base integrada (91% e 65%). A CI desta branch é a validação que confirmará que os novos testes e o código continuam acima dos mínimos.
 
-## 4. Testes
+## 3. Escopo funcional disponível para o frontend
 
-Na base auditada `main`, a CI executou 61 testes sem falhas, erros ou ignorados em MySQL 8.4. As branches corrigidas ampliam essa suíte com casos de DNS pinning, criptografia/backfill, URL de Replay longa, quotas concorrentes e envio SMTP simulado.
+A API documentada cobre:
 
-As três branches de correção foram testadas separadamente:
-| PR | Testes executados | Falhas | Erros | Ignorados | CI |
-|---|---:|---:|---:|---:|---|
-| #17 | 73 | 0 | 0 | 0 | [49917433687](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49917433687) |
-| #18 | 74 | 0 | 0 | 0 | [49920296034](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49920296034) |
-| #19 | 62 | 0 | 0 | 0 | [49909038227](https://github.com/devEduLucas/HookTrace_Backend/actions/runs/49909038227) |
+- Autenticação, refresh token rotativo, logout e recuperação de senha.
+- Criação, listagem, atualização, desativação, exclusão e rotação de token de endpoints.
+- Ingestão pública de webhooks, com preservação do payload bruto.
+- Histórico global e por endpoint, detalhe e exclusão de eventos.
+- Filtros por endpoint, método HTTP e intervalo de data, com paginação.
+- Replay manual e síncrono, com histórico de respostas e falhas.
+- Dashboard agregado, totais, eventos por dia e itens recentes.
+- Rate limits, quotas de armazenamento, criptografia de dados sensíveis e retenção.
 
-As contagens não devem ser somadas como testes únicos, pois as branches partem da mesma base e repetem a suíte compartilhada. Depois de integrar as três PRs, o workflow deve rodar novamente sobre a `main` resultante, validando as migrations V1–V6 e todas as mudanças combinadas.
+O contrato completo de rotas, parâmetros, corpos e respostas está em [API.md](API.md).
 
-A frente de governança (#20) adiciona JaCoCo, SBOM CycloneDX, Dependabot e OSV-Scanner. A Dependency Review nativa do GitHub respondeu HTTP 403 pela API Dependency Graph; foi substituída pelo OSV-Scanner. A primeira execução apenas sobre o POM não resolveu as 18 entradas e retornou lista vazia. A configuração final removeu a varredura POM redundante e usa o SBOM CycloneDX gerado pelo Maven em cada PR, em push para main e semanalmente. O pipeline foi validado na PR temporária #23 (fechada sem merge), com 111 componentes da base, e novamente na PR temporária #25 (fechada sem merge), combinando o novo dependency `httpclient5` da PR #17 com o POM/plugins da PR #20: o SBOM gerou 114 componentes, incluiu `org.apache.httpcomponents.client5:httpclient5:5.6.5`, e OSV leu 114 packages, publicou SARIF sem achados de vulnerabilidade nesse snapshot. Os dois builds validaram JaCoCo e SBOM JSON/XML. O percentual de cobertura só deve ser avaliado depois que o relatório JaCoCo for gerado; não se deve inferir cobertura apenas pela contagem de testes.
+## 4. Situação dos testes e limites de validação
 
-## 5. Arquitetura e qualidade
+A base `main` executou 87 testes JUnit na CI, usando MySQL 8.4 real como serviço de teste. As 26 classes de teste cobrem autenticação, autorização, migrações, rate limits concorrentes, ingestão, criptografia, quotas, retenção, Dashboard, Replay, DNS/SSRF e configuração de produção.
 
-O projeto permanece um monólito modular, organizado por domínio:
-- `user` e `security`: autenticação, sessões, rate limits e recuperação.
-- `endpoint`: endpoints de captura e propriedade.
-- `webhook`: ingestão, persistência, inspeção, criptografia, quotas e retenção.
-- `replay`: política de destino, cliente HTTP e histórico.
-- `dashboard`: consultas agregadas.
-- `common`: erros, DTOs comuns e política de URL de saída.
+Esta branch acrescenta casos de regressão para o histórico global, controle de operador do Actuator, contabilização do bucket compartilhado de IP e registro de falhas de preparação do Replay. O total final e o resultado devem ser lidos na execução de CI desta branch, não inferidos por contagem estática.
 
-Controllers permanecem finos, regras de negócio nos serviços e persistência em repositórios. JDBC e JPA coexistem para atender consultas SQL específicas e operações de domínio, sem evidência que justifique reescrita ampla.
+O conjunto atual é majoritariamente composto por testes unitários e de integração com Spring/MockMvc e MySQL. Ele **não equivale** a uma suíte completa de E2E em navegador, teste de carga/stress, teste externo de penetração ou validação de entrega SMTP em provedor real. Antes de produção, executar smoke tests no ambiente implantado e validar SMTP, TLS, proxy e políticas de rede.
 
-## 6. Estado das sete ações originais
+## 5. Pontos conscientemente mantidos e riscos residuais
 
-| # | Ação/risco identificado | Resultado desta rodada |
-|---|---|---|
-| 1 | Query strings com tokens/credenciais em texto puro | **Corrigido na PR #17.** AES-256-GCM em repouso, masking no inspector/histórico e backfill dos registros legados. Nomes de parâmetros proprietários precisam ser adicionados ao mascarador quando aplicável. |
-| 2 | SSRF por DNS rebinding durante Replay | **Corrigido na PR #17.** O cliente HTTP usa os IPs aprovados na validação DNS, mantendo hostname para SNI/TLS. **Infra pendente:** egress policy bloqueando loopback, redes privadas, link-local e metadados. |
-| 3 | Replay síncrono pode ocupar request thread até o timeout | **Mantido conscientemente.** Replay é uma ação manual, limitada a 10/minuto/usuário e com timeout padrão de 10 s. Transformá-lo em job assíncrono exige novo contrato (202 + status/polling), worker persistente e decisão sobre fila/SLO; não é bloqueio para o frontend atual. |
-| 4 | Chave de criptografia derivada do JWT pode perder acesso a histórico ao rotacionar | **Corrigido na PR #18 para produção.** Startup exige chaves dedicadas e distintas para JWT, headers e query, cada uma com pelo menos 32 bytes. As chaves de dados devem permanecer estáveis e ser rotacionadas somente com plano de recriptografia. Fallback derivado existe apenas para desenvolvimento local. |
-| 5 | Defaults de banco/credenciais são de desenvolvimento | **Corrigido na PR #18 para produção.** Startup exige DB_URL/usuário/senha, MySQL remoto e `sslMode=VERIFY_IDENTITY`. Hosts privados são aceitos para redes privadas gerenciadas; loopback é rejeitado. |
-| 6 | Duplicidade/ordem de entregas de webhook e timestamp do provedor | **Sem deduplicação intencional.** Cada requisição recebida é um evento, incluindo redeliveries do provedor; esse comportamento é adequado a uma ferramenta de tracing e mantém tentativas repetidas visíveis. A ordenação atual é por recebimento no HookTrace; timestamp do provedor só deve ser acrescentado se o produto exigir esse campo/contrato. |
-| 7 | SMTP desativado por padrão pode fazer recuperação de senha parecer aceita sem envio real | **Corrigido na PR #18 para produção.** APP_ENV=production exige MAIL_ENABLED, host/porta/usuário/senha/remetente e autenticação STARTTLS. **Infra pendente:** validar entrega real, SPF/DKIM/DMARC e conectividade do provedor SMTP. |
+- **Replay síncrono:** permanece adequado ao MVP atual, com limite de frequência e timeouts. Torná-lo assíncrono exige novo contrato e processamento persistente; não é requisito para a primeira interface.
+- **Armazenamento de quotas:** a consulta atual recalcula `COUNT(*)` e `SUM(content_length)` dos eventos do usuário na ingestão, sob serialização do registro do usuário. Mantém a regra de quota transacional, mas o custo cresce com o volume armazenado. Antes de elevar o limite padrão de 100.000 eventos por usuário, executar teste de carga e avaliar tabela de agregados/contadores transacionais que também trate exclusões e retenção.
+- **Contrato OpenAPI:** `docs/API.md` continua como contrato versionado. Ainda não há geração OpenAPI/Swagger automatizada.
+- **Integrações externas:** SMTP real, conectividade da CA TLS do MySQL, firewall/egress e confiança do proxy não podem ser validados somente pelos testes locais de CI.
 
-A PR #19 também corrige o risco adicional de concorrência no bucket de rate limit compartilhado por IP: teste com dez contas diferentes no mesmo IP comprova que somente as três primeiras falhas recebem 401 quando o limite é três; as restantes recebem 429.
+## 6. Tarefas operacionais antes da produção
 
-## 7. PRs desta rodada
+Ainda exigem configuração e validação no provedor de hospedagem:
 
+1. Gerar e guardar `JWT_SECRET`, `INGESTION_ENCRYPTION_KEY` e `INGESTION_QUERY_ENCRYPTION_KEY` como segredos independentes, estáveis e com pelo menos 32 bytes.
+2. Configurar MySQL com TLS `VERIFY_IDENTITY`, CA correta, conectividade privada, backup e teste real de restauração.
+3. Configurar SMTP com autenticação e STARTTLS obrigatório; testar entrega de recuperação de senha e domínio remetente.
+4. Configurar URLs HTTPS, CORS e proxy reverso confiável; garantir que o proxy sobrescreva headers encaminhados recebidos do cliente.
+5. Aplicar política de egress que bloqueie redes internas, loopback, link-local e endpoints de metadados para o Replay.
+6. Manter métricas não expostas por padrão. Se necessárias, configurar operador Basic, TLS e restrição de rede/ingress.
+7. Criar alertas para saúde do banco, falhas 5xx, limites 429/507, backlog de retenção e falhas de e-mail.
 
-
-- [PR #17 — Replay DNS pinning e query encryption](https://github.com/devEduLucas/HookTrace_Backend/pull/17) — aberta, CI verde.
-- [PR #18 — configuração de produção, quotas e métricas](https://github.com/devEduLucas/HookTrace_Backend/pull/18) — aberta, CI verde.
-- [PR #19 — rate limit de IP concorrente](https://github.com/devEduLucas/HookTrace_Backend/pull/19) — aberta, CI verde.
-- [PR #20 — documentação e governança de dependências](https://github.com/devEduLucas/HookTrace_Backend/pull/20) — aberta; depende da PR #21 para remover primeiro os dois workflows OSV acidentalmente colocados na main.
-
-- [PR #21 — limpeza dos dois workflows OSV acidentalmente adicionados à main](https://github.com/devEduLucas/HookTrace_Backend/pull/21) — aberta, CI verde; deve ser integrada antes da PR #20 para remover o conflito de arquivos.
-- [PR #22 — validação temporária da configuração de métricas](https://github.com/devEduLucas/HookTrace_Backend/pull/22) — fechada após CI verde; não é uma PR de implementação e não deve ser mesclada.
-- [PR #23 — validação temporária do pipeline OSV/SBOM base](https://github.com/devEduLucas/HookTrace_Backend/pull/23) — fechada sem merge após validação de 61 testes e SBOM com 111 componentes.
-- [PR #24 — primeira tentativa de validação combinada](https://github.com/devEduLucas/HookTrace_Backend/pull/24) — fechada sem merge devido conflito com os workflows temporários de main; substituída pela #25.
-- [PR #25 — validação combinada de httpclient5 + SBOM](https://github.com/devEduLucas/HookTrace_Backend/pull/25) — fechada sem merge após 61 testes e scan OSV de 114 packages, com SARIF sem achados nesse snapshot.
-
-Nenhuma PR de implementação foi integrada à `main` sem autorização do responsável.
-
-## 8. Conclusão operacional
-
-O conjunto de funcionalidades do backend é suficiente para o frontend consumir os contratos documentados após as PRs serem revisadas e integradas. Isso não equivale a uma liberação de produção: ainda é preciso aplicar segredos reais, SMTP, TLS/MySQL, proxy confiável, egress policy, monitoramento e alertas no provedor de hospedagem.
-
-Consulte [docs/PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) antes do deploy.
+Consulte [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) para o checklist detalhado. A conclusão da PR e o sucesso da CI tornam o código pronto para integração com o frontend no escopo descrito; não substituem essas verificações operacionais de produção.
