@@ -486,9 +486,8 @@ Não confie em `X-Forwarded-For` sem controlar o proxy que o encaminha. A estrat
 
 ### Limitações e decisões antes de produção
 
-- O bloqueio por conta pode ser provocado por terceiros que errem a senha repetidamente. Avalie CAPTCHA ou um limite que combine conta e IP para reduzir esse risco.
+- O bloqueio por conta pode ser provocado por terceiros que errem a senha repetidamente; avalie CAPTCHA ou controles adicionais se o produto precisar reduzir esse risco.
 - O cadastro retorna HTTP 409 quando o e-mail já existe, o que permite inferir se uma conta está cadastrada.
-- O bloqueio por conta ainda pode ser provocado por terceiros que errem a senha repetidamente; avalie CAPTCHA ou controles adicionais se o produto precisar reduzir esse risco.
 - A quota configurável limita quantidade de eventos e bytes de payload por usuário; ela não representa uma quota exata de bytes totais do banco (headers, índices e overhead não entram no cálculo).
 - A lista de nomes de parâmetros de query mascarados cobre nomes comuns de credenciais, mas deve ser ampliada para provedores específicos utilizados pelo produto.
 - Defina `INGESTION_ENCRYPTION_KEY` própria e mantenha-a estável com backup seguro. Trocar essa chave sem recriptografar os registros anteriores impede a leitura dos headers já armazenados.
@@ -617,93 +616,30 @@ A limpeza de autenticação roda diariamente às 03:17 UTC. A retenção de even
 
 ## 10. Estrutura atual do repositório
 
-A estrutura atual após a fundação é:
+O projeto é organizado por domínio, com código compartilhado em `common`, segurança transversal em `security` e migrations versionadas pelo Flyway.
 
 ```text
 HookTrace_Backend/
-├── .github/workflows/backend-ci.yml
-├── docs/API.md
+├── .github/
+│   ├── workflows/backend-ci.yml
+│   └── dependabot.yml
 ├── .mvn/wrapper/
-├── src/
-│   ├── main/
-│   │   ├── java/com/hooktrace/
-│   │   │   ├── common/
-│   │   │   │   ├── api/ApiErrorResponse.java
-│   │   │   │   ├── security/OutboundUrlPolicy.java
-│   │   │   │   └── exception/
-│   │   │   │       ├── GlobalExceptionHandler.java
-│   │   │   │       └── ResourceNotFoundException.java
-│   │   │   ├── security/
-│   │   │   │   ├── AuthRateLimiter.java
-│   │   │   │   ├── ExpiredDataCleanup.java
-│   │   │   │   ├── CorsConfig.java
-│   │   │   │   ├── JwtTokenService.java
-│   │   │   │   ├── RefreshToken.java
-│   │   │   │   ├── RefreshTokenRepository.java
-│   │   │   │   ├── RefreshTokenService.java
-│   │   │   │   ├── SecurityConfig.java
-│   │   │   │   └── TokenDigests.java
-│   │   │   ├── endpoint/
-│   │   │   │   ├── EndpointDtos.java
-│   │   │   │   ├── WebhookEndpoint.java
-│   │   │   │   ├── WebhookEndpointController.java
-│   │   │   │   ├── WebhookEndpointRepository.java
-│   │   │   │   └── WebhookEndpointService.java
-│   │   │   ├── replay/
-│   │   │   │   ├── ReplayController.java
-│   │   │   │   ├── ReplayDtos.java
-│   │   │   │   ├── ReplayEventRepository.java
-│   │   │   │   ├── ReplayAttemptRepository.java
-│   │   │   │   ├── ReplayHttpClient.java
-│   │   │   │   └── ReplayService.java
-│   │   │   ├── dashboard/
-│   │   │   │   ├── DashboardController.java
-│   │   │   │   ├── DashboardDtos.java
-│   │   │   │   ├── DashboardRepository.java
-│   │   │   │   └── DashboardService.java
-│   │   │   ├── webhook/
-│   │   │   │   ├── WebhookEventRetentionCleanup.java
-│   │   │   │   ├── SensitiveHeaderEncryptionService.java
-│   │   │   │   ├── WebhookEventController.java
-│   │   │   │   ├── WebhookEventDtos.java
-│   │   │   │   ├── WebhookEventRepository.java
-│   │   │   │   ├── WebhookEventService.java
-│   │   │   │   ├── WebhookIngestionController.java
-│   │   │   │   └── WebhookIngestionService.java
-│   │   │   ├── user/
-│   │   │   │   ├── AuthController.java
-│   │   │   │   ├── AuthDtos.java
-│   │   │   │   ├── AuthService.java
-│   │   │   │   ├── User.java
-│   │   │   │   ├── UserRepository.java
-│   │   │   │   └── passwordreset/
-│   │   │   │       ├── DisabledPasswordResetEmailSender.java
-│   │   │   │       ├── PasswordResetController.java
-│   │   │   │       ├── PasswordResetDtos.java
-│   │   │   │       ├── PasswordResetEmailSender.java
-│   │   │   │       ├── PasswordResetService.java
-│   │   │   │       ├── PasswordResetToken.java
-│   │   │   │       ├── PasswordResetTokenRepository.java
-│   │   │   │       └── SmtpPasswordResetEmailSender.java
-│   │   │   └── HooktraceBackendApplication.java
-│   │   └── resources/
-│   │       ├── db/migration/V1__create_core_tables.sql
-│   │       ├── db/migration/V2__add_auth_security_tables.sql
-│   │       ├── db/migration/V3__prepare_webhook_event_ingestion.sql
-│   │       ├── db/migration/V4__complete_replay_and_reporting.sql
-│   │       └── application.yaml
-│   └── test/
-│       ├── java/com/hooktrace/
-│       │   ├── AuthFlowTests.java
-│       │   ├── AuthSecurityFeaturesTests.java
-│       │   ├── CorsConfigurationTests.java
-│       │   ├── HooktraceBackendApplicationTests.java
-│       │   ├── FlywayMigrationTests.java
-│       │   ├── WebhookIngestionTests.java
-│       │   ├── HardeningTests.java
-│       │   ├── OutboundUrlPolicyTests.java
-│       │   └── ReplayDashboardTests.java
-│       └── resources/application.properties
+├── docs/
+│   ├── API.md
+│   ├── PRODUCTION_CHECKLIST.md
+│   └── TECHNICAL_AUDIT.md
+├── src/main/java/com/hooktrace/
+│   ├── common/
+│   ├── dashboard/
+│   ├── endpoint/
+│   ├── replay/
+│   ├── security/
+│   ├── user/
+│   └── webhook/
+├── src/main/resources/
+│   ├── application.yaml
+│   └── db/migration/V1..V5
+├── src/test/java/com/hooktrace/
 ├── .env.example
 ├── compose.yaml
 ├── mvnw
@@ -711,7 +647,7 @@ HookTrace_Backend/
 └── pom.xml
 ```
 
-Os módulos `user`, `endpoint`, `webhook`, `replay` e `dashboard` possuem implementações funcionais. A camada `common.security` centraliza a política de URLs de saída.
+A lista integral de classes de produção e testes pode ser consultada diretamente no repositório; a árvore acima resume os módulos para evitar que a documentação fique desatualizada a cada novo teste.
 
 ---
 
