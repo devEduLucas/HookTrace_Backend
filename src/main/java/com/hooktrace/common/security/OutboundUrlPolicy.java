@@ -7,7 +7,6 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
-import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,14 +96,10 @@ public class OutboundUrlPolicy {
             if (addresses == null || addresses.length == 0) {
                 throw invalidDestination();
             }
-            if (!allowPrivateAddresses) {
-                for (InetAddress address : addresses) {
-                    if (address == null || !isPublicAddress(address)) {
-                        throw invalidDestination();
-                    }
+            for (InetAddress address : addresses) {
+                if (address == null || (!allowPrivateAddresses && !isPublicAddress(address))) {
+                    throw invalidDestination();
                 }
-            } else if (List.of(addresses).contains(null)) {
-                throw invalidDestination();
             }
 
             return new ValidatedDestination(uri.normalize(), host, List.of(addresses.clone()));
