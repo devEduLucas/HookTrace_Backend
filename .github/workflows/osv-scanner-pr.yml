@@ -35,7 +35,7 @@ jobs:
         run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
 
       - name: Upload dependency SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: hooktrace-dependency-sbom
           path: target/bom.json
