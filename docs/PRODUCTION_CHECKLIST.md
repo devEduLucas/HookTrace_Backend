@@ -13,6 +13,7 @@ Este checklist separa o que o código valida no startup do que precisa ser confi
 - [ ] Configurar `DB_USERNAME` e `DB_PASSWORD` reais; não reutilizar credenciais do Compose ou do `.env.example`.
 - [ ] Configurar certificados CA/truststore necessários para que o Connector/J valide a identidade do servidor.
 - [ ] Configurar backups automáticos, retenção de backups e um teste documentado de restauração.
+- [ ] Antes de aplicar V7 em uma base com tráfego, drenar/pausar a ingestão e atualizar todas as instâncias antigas para evitar gravações sem atualização do agregado. Aplicar a migration, iniciar o código que mantém os contadores e só então liberar ingestão; comparar os agregados com `COUNT(*)`/`SUM(content_length)` em uma amostra por usuário. Não são necessários triggers nem privilégios `SUPER`.
 - [ ] Confirmar conectividade privada entre a aplicação e o banco; não expor o banco diretamente à internet.
 
 O startup com `APP_ENV=production` valida a presença do URL/usuário/senha e exige `sslMode=VERIFY_IDENTITY`. Essa validação não prova que a CA instalada, as credenciais ou a conectividade estejam corretas; confirme com o deploy real.
@@ -74,7 +75,8 @@ O cliente de Replay fixa na conexão os IPs aprovados durante a validação, man
 - [ ] Definir `EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER` (padrão 1 GiB).
 - [ ] Definir `EVENT_RETENTION_DAYS` (padrão 90; valor 0 desativa retenção).
 - [ ] Rever `REGISTER_IP_MAX_REQUESTS`, `LOGIN_*`, `PASSWORD_RESET_*`, `INGESTION_RATE_LIMIT_*` e `REPLAY_RATE_LIMIT_*` para a carga esperada.
-- [ ] Manter Actuator com health/info apenas por padrão. Para expor métricas, configurar `MANAGEMENT_WEB_EXPOSURE=health,info,metrics` e `MANAGEMENT_METRICS_OPERATOR_ONLY=true` somente depois de limitar o endpoint a operadores por rede/ingress.
+- [ ] Manter Actuator com health/info apenas por padrão. Para expor métricas, configurar `MANAGEMENT_WEB_EXPOSURE=health,info,metrics`, `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD` (entre 32 e 72 bytes UTF-8, exclusivo para operador e compatível com o limite do BCrypt).
+- [ ] Restringir `/actuator/metrics` por ingress/rede, permitir somente TLS e guardar a senha do operador em secret manager. A autenticação é HTTP Basic dedicada; JWT de usuário da aplicação não autoriza métricas. Os demais endpoints Actuator permanecem bloqueados, inclusive com wildcard.
 - [ ] Criar alertas para backlog de retenção crescente, falha de limpeza, falhas 5xx, excesso de 429/507, saúde do banco e falha de e-mail.
 - [ ] Verificar que a limpeza diária às 03:17 UTC (autenticação) e 04:17 UTC (eventos) está ocorrendo.
 - [ ] Confirmar que as tentativas de Replay são apagadas em cascata com o evento.
@@ -83,14 +85,15 @@ As métricas específicas de retenção são `hooktrace.retention.expired.events
 
 ## 7. Deploy e validação final
 
-- [ ] Revisar e integrar as PRs #17, #18, #19 e #20 após conferir seus checks.
-- [ ] Executar `./mvnw --batch-mode --no-transfer-progress clean verify` na `main` resultante, com MySQL 8.4.
-- [ ] Confirmar que Flyway aplicou V1–V6 e que o backfill de query legada concluiu.
+- [ ] Revisar e integrar a PR da branch `fix/close-backend-audit-gaps` somente depois de todos os checks ficarem verdes.
+- [ ] Após o merge autorizado, executar `./mvnw --batch-mode --no-transfer-progress clean verify` na `main`, com MySQL 8.4, e confirmar o resultado combinado.
+- [ ] Confirmar que Flyway aplicou V1–V7 e que o backfill de query legada concluiu.
 - [ ] Confirmar `/actuator/health` saudável.
 - [ ] Verificar os artefatos de cobertura JaCoCo e SBOM CycloneDX produzidos pelo pipeline.
-- [ ] Fazer smoke test de registro/login, criação de endpoint, ingestão, inspeção, Replay, Dashboard e recuperação de senha.
+- [ ] Fazer smoke test de registro/login, criação de endpoint, ingestão, histórico global e por endpoint, filtros, inspeção, Replay (incluindo erro de preparação), Dashboard e recuperação de senha.
+- [ ] Confirmar que `/actuator/metrics` rejeita acesso anônimo e JWT comum e aceita somente o operador Basic dedicado; confirmar que outros endpoints Actuator permanecem bloqueados.
 - [ ] Executar uma ingestão maior que o limite e confirmar 413; exceder quota de armazenamento e confirmar 507; exceder rate limit e confirmar 429/Retry-After.
 - [ ] Confirmar políticas de backup, restauração, retenção, alertas e acesso operacional.
 - [ ] Registrar as variáveis e responsáveis operacionais em cofre/documentação interna, nunca em arquivos versionados.
 
-A aplicação está pronta para ser integrada ao frontend depois que as PRs forem aprovadas e integradas e a suíte combinada passar na `main`. A declaração de produção pronta depende também de concluir os itens de infraestrutura acima.
+A aplicação pode ser integrada ao frontend depois que a PR de conclusão for aprovada e integrada e a suíte combinada passar na `main`. A declaração de produção pronta depende também de concluir os itens de infraestrutura acima.

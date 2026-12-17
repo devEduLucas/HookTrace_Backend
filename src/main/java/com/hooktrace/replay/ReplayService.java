@@ -67,23 +67,17 @@ public class ReplayService {
         EventForReplay event = events.findByIdAndOwner(eventId, ownerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evento não encontrado."));
 
+        // Requests rejected by the quota are not attempts. Once admitted, every
+        // preparation or transport result is persisted as part of the history.
+        rateLimiter.consumeReplay(ownerId);
+
         String configuredDestination = request != null && request.destinationUrl() != null
                 && !request.destinationUrl().isBlank()
                 ? request.destinationUrl()
                 : event.configuredDestinationUrl();
-        OutboundUrlPolicy.ValidatedDestination validatedDestination =
-                destinationPolicy.validateDestination(configuredDestination);
-
-        String method = normalizeMethod(event.httpMethod());
-        String rawQuery = event.rawQueryCiphertext() == null
-                ? event.rawQueryString()
-                : queryEncryption.decrypt(event.rawQueryCiphertext());
-        URI requestUri = appendCapturedQuery(validatedDestination.uri(), rawQuery);
-        OutboundUrlPolicy.ValidatedDestination replayDestination = validatedDestination.withUri(requestUri);
-        rateLimiter.consumeReplay(ownerId);
-
-        Map<String, List<String>> requestHeaders = new LinkedHashMap<>(event.headers());
-        requestHeaders.putAll(headerEncryption.decrypt(event.sensitiveHeadersCiphertext()));
+        String historyDestination = configuredDestination == null || configuredDestination.isBlank()
+                ? "[DESTINATION_NOT_CONFIGURED]"
+                : QueryStringMasker.maskUrl(configuredDestination);
 
         long startedAt = System.nanoTime();
         Integer responseStatus = null;
@@ -93,8 +87,24 @@ public class ReplayService {
         boolean successful = false;
         String errorCode = null;
         String errorMessage = null;
+        boolean transportStarted = false;
 
         try {
+            OutboundUrlPolicy.ValidatedDestination validatedDestination =
+                    destinationPolicy.validateDestination(configuredDestination);
+
+            String method = normalizeMethod(event.httpMethod());
+            String rawQuery = event.rawQueryCiphertext() == null
+                    ? event.rawQueryString()
+                    : queryEncryption.decrypt(event.rawQueryCiphertext());
+            URI requestUri = appendCapturedQuery(validatedDestination.uri(), rawQuery);
+            OutboundUrlPolicy.ValidatedDestination replayDestination = validatedDestination.withUri(requestUri);
+            historyDestination = requestUri.toASCIIString();
+
+            Map<String, List<String>> requestHeaders = new LinkedHashMap<>(event.headers());
+            requestHeaders.putAll(headerEncryption.decrypt(event.sensitiveHeadersCiphertext()));
+
+            transportStarted = true;
             ReplayHttpClient.ReplayHttpResult response = httpClient.send(
                     replayDestination,
                     method,
@@ -116,19 +126,24 @@ public class ReplayService {
             errorCode = "REPLAY_INTERRUPTED";
             errorMessage = "A execução do Replay foi interrompida.";
         } catch (IOException | RuntimeException exception) {
-            errorCode = classifyNetworkError(exception);
-            errorMessage = switch (errorCode) {
-                case "UPSTREAM_TIMEOUT" -> "O destino não respondeu dentro do tempo limite.";
-                case "DESTINATION_DNS_FAILED" -> "Não foi possível resolver o endereço do destino.";
-                case "DESTINATION_UNREACHABLE" -> "Não foi possível estabelecer conexão com o destino.";
-                default -> "Não foi possível concluir a chamada ao destino.";
-            };
+            if (transportStarted) {
+                errorCode = classifyNetworkError(exception);
+                errorMessage = switch (errorCode) {
+                    case "UPSTREAM_TIMEOUT" -> "O destino não respondeu dentro do tempo limite.";
+                    case "DESTINATION_DNS_FAILED" -> "Não foi possível resolver o endereço do destino.";
+                    case "DESTINATION_UNREACHABLE" -> "Não foi possível estabelecer conexão com o destino.";
+                    default -> "Não foi possível concluir a chamada ao destino.";
+                };
+            } else {
+                errorCode = "REPLAY_PREPARATION_FAILED";
+                errorMessage = "Não foi possível preparar a chamada de Replay. Verifique o destino e os dados capturados.";
+            }
         }
 
         long durationMs = Math.max(0, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
         long attemptId = attempts.save(new NewReplayAttempt(
                 eventId,
-                QueryStringMasker.maskUrl(requestUri.toASCIIString()),
+                QueryStringMasker.maskUrl(historyDestination),
                 responseStatus,
                 responseHeaders,
                 responseBody,

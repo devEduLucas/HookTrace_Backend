@@ -31,6 +31,69 @@ class DashboardAndEventFilterTests {
     private JdbcTemplate jdbcTemplate;
 
     @Test
+    void shouldListEventsAcrossOwnedEndpointsWithFilteringPaginationAndIsolation() throws Exception {
+        Account owner = registerAndLogin();
+        Account other = registerAndLogin();
+        Endpoint payments = createEndpoint(owner.accessToken(), "Pagamentos");
+        Endpoint orders = createEndpoint(owner.accessToken(), "Pedidos");
+        Endpoint foreign = createEndpoint(other.accessToken(), "Endpoint privado");
+
+        long olderEvent = capturePost(payments.publicToken());
+        long newerEvent = capturePut(orders.publicToken());
+        long foreignEvent = capturePost(foreign.publicToken());
+
+        Instant from = Instant.parse("2026-05-03T00:00:00Z");
+        Instant to = Instant.parse("2026-05-04T00:00:00Z");
+        setReceivedAt(olderEvent, from.plusSeconds(10));
+        setReceivedAt(newerEvent, from.plusSeconds(20));
+        setReceivedAt(foreignEvent, from.plusSeconds(30));
+
+        mockMvc.perform(get("/api/v1/events")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .param("from", from.toString())
+                        .param("to", to.toString())
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.hasNext").value(true))
+                .andExpect(jsonPath("$.content[0].id").value(newerEvent))
+                .andExpect(jsonPath("$.content[0].endpointId").value(orders.id()))
+                .andExpect(jsonPath("$.content[0].endpointName").value("Pedidos"));
+
+        mockMvc.perform(get("/api/v1/events")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .param("from", from.toString())
+                        .param("to", to.toString())
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(olderEvent))
+                .andExpect(jsonPath("$.content[0].endpointName").value("Pagamentos"))
+                .andExpect(jsonPath("$.hasNext").value(false));
+
+        mockMvc.perform(get("/api/v1/events")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .param("endpointId", Long.toString(orders.id()))
+                        .param("httpMethod", "put"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(newerEvent));
+
+        mockMvc.perform(get("/api/v1/events")
+                        .header("Authorization", "Bearer " + other.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(foreignEvent))
+                .andExpect(jsonPath("$.content[0].endpointName").value("Endpoint privado"));
+
+        mockMvc.perform(get("/api/v1/events")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .param("endpointId", Long.toString(foreign.id())))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void shouldFilterEventsByMethodAndHalfOpenDateRange() throws Exception {
         Account owner = registerAndLogin();
         Endpoint endpoint = createEndpoint(owner.accessToken());
@@ -217,10 +280,14 @@ class DashboardAndEventFilterTests {
     }
 
     private Endpoint createEndpoint(String accessToken) throws Exception {
+        return createEndpoint(accessToken, "Dashboard endpoint");
+    }
+
+    private Endpoint createEndpoint(String accessToken, String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/endpoints")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Dashboard endpoint\"}"))
+                        .content("{\"name\":\"" + name + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         String body = result.getResponse().getContentAsString();

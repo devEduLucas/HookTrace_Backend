@@ -93,9 +93,19 @@ public class ProductionConfigurationValidator {
         boolean metricsExposed = java.util.Arrays.stream(managementExposure.split(","))
                 .map(String::trim)
                 .anyMatch(endpoint -> "*".equals(endpoint) || "metrics".equalsIgnoreCase(endpoint));
-        if (metricsExposed
-                && !Boolean.parseBoolean(environment.getProperty("MANAGEMENT_METRICS_OPERATOR_ONLY", "false"))) {
-            errors.add("MANAGEMENT_METRICS_OPERATOR_ONLY deve ser true quando Actuator metrics estiver exposto.");
+        if (metricsExposed) {
+            String operatorUsername = required("MANAGEMENT_METRICS_OPERATOR_USERNAME", errors);
+            String operatorPassword = required("MANAGEMENT_METRICS_OPERATOR_PASSWORD", errors);
+            if (!operatorUsername.isBlank() && operatorUsername.length() < 3) {
+                errors.add("MANAGEMENT_METRICS_OPERATOR_USERNAME deve possuir ao menos 3 caracteres.");
+            }
+            int operatorPasswordBytes = operatorPassword.getBytes(StandardCharsets.UTF_8).length;
+            if (!operatorPassword.isBlank() && operatorPasswordBytes < 32) {
+                errors.add("MANAGEMENT_METRICS_OPERATOR_PASSWORD deve possuir pelo menos 32 bytes.");
+            }
+            if (!operatorPassword.isBlank() && operatorPasswordBytes > 72) {
+                errors.add("MANAGEMENT_METRICS_OPERATOR_PASSWORD não pode exceder 72 bytes (limite do BCrypt).");
+            }
         }
 
         String forwardedStrategy = environment.getProperty(

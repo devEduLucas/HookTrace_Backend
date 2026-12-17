@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import com.hooktrace.webhook.WebhookEventRetentionCleanup;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,9 @@ class WebhookStorageQuotaTests {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private WebhookEventRetentionCleanup retentionCleanup;
+
     @Test
     void shouldLimitStoredPayloadBytesPerUserAndReleaseQuotaWhenEventsAreDeleted() throws Exception {
         Fixture owner = registerAndCreateEndpoint();
@@ -59,6 +63,37 @@ class WebhookStorageQuotaTests {
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM webhook_events WHERE endpoint_id = ?",
                 Integer.class, owner.endpointId()));
+    }
+
+    @Test
+    void shouldReleaseQuotaWhenEndpointAndItsEventsAreDeleted() throws Exception {
+        Fixture owner = registerAndCreateEndpoint();
+        String secondEndpointToken = createAdditionalEndpoint(owner.accessToken());
+
+        capture(owner.publicToken(), "12345");
+        capture(secondEndpointToken, "x", status().isInsufficientStorage());
+
+        mockMvc.perform(delete("/api/v1/endpoints/" + owner.endpointId())
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isNoContent());
+
+        capture(secondEndpointToken, "x", status().isAccepted());
+    }
+
+    @Test
+    void shouldReleaseQuotaWhenRetentionDeletesExpiredEvents() throws Exception {
+        Fixture owner = registerAndCreateEndpoint();
+        capture(owner.publicToken(), "12345");
+        capture(owner.publicToken(), "x", status().isInsufficientStorage());
+
+        jdbcTemplate.update("""
+                UPDATE webhook_events
+                   SET received_at = TIMESTAMPADD(DAY, -91, UTC_TIMESTAMP(6))
+                 WHERE endpoint_id = ?
+                """, owner.endpointId());
+
+        assertTrue(retentionCleanup.purgeExpiredEvents() >= 1);
+        capture(owner.publicToken(), "x", status().isAccepted());
     }
 
     @Test

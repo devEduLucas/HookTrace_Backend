@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** o backend inclui autenticação e recuperação de senha, gerenciamento de endpoints, ingestão e inspeção de eventos, Replay manual com histórico, Dashboard agregado, filtros de eventos, rate limits e retenção configurável. O access JWT expira em 15 minutos por padrão. O processamento de Replay é síncrono; filas, retentativas automáticas e atualização em tempo real continuam fora do escopo atual.
+> **Status atual:** o backend inclui autenticação e recuperação de senha, gerenciamento de endpoints, ingestão, histórico global e por endpoint, inspeção de eventos, Replay manual com histórico, Dashboard, filtros, quotas incrementais transacionais, rate limits e retenção. O access JWT expira em 15 minutos por padrão. Métricas do Actuator, quando habilitadas, exigem credenciais Basic dedicadas de operador. O Replay é síncrono; filas, retentativas automáticas e atualização em tempo real continuam fora do escopo atual.
 
 ---
 
@@ -129,11 +129,13 @@ Os parsers globais de multipart e de formulários PUT/PATCH/DELETE ficam desativ
 
 ### 3.6. Inspeção e consulta
 
-- Listar eventos do endpoint autenticado por `GET /api/v1/endpoints/{id}/events`.
+- Listar todos os eventos dos endpoints do usuário por `GET /api/v1/events`; filtrar opcionalmente por endpoint.
+- Manter a listagem compatível e restrita por endpoint em `GET /api/v1/endpoints/{id}/events`.
 - Consultar um evento próprio por `GET /api/v1/events/{id}`.
 - Paginar com `page` (padrão 0) e `size` (padrão 25, máximo 100).
 - Retornar headers e parâmetros de query sensíveis mascarados e o corpo em Base64 para preservar bytes arbitrários.
-- Restringir cada consulta ao proprietário do endpoint; IDs de outros usuários retornam HTTP 404.
+- Incluir o nome do endpoint em cada item do histórico global.
+- Restringir consultas ao proprietário; IDs de endpoints e eventos de outros usuários retornam HTTP 404.
 - Preservar o evento original durante toda a sua vida útil.
 
 A listagem aceita filtros opcionais por método HTTP (`httpMethod`) e período (`from` e `to`, instantes ISO-8601 em UTC). A apresentação/realce de JSON permanece responsabilidade do frontend.
@@ -142,7 +144,7 @@ A listagem aceita filtros opcionais por método HTTP (`httpMethod`) e período (
 
 - Configurar um destino padrão por endpoint ou informar um destino alternativo em uma chamada.
 - Reenviar método, payload, query string original protegida, headers não hop-by-hop e headers sensíveis descriptografados apenas em memória para a chamada. As URLs apresentadas no histórico mascaram parâmetros reconhecidos como credenciais.
-- Registrar cada tentativa, inclusive falhas de conexão e timeouts.
+- Registrar cada tentativa admitida pelo rate limit, inclusive falhas de conexão, timeouts e falhas na preparação (por exemplo, destino inválido ou dados capturados corrompidos); requisições bloqueadas pelo rate limit não geram tentativa.
 - Registrar status HTTP, duração, headers de resposta permitidos e corpo limitado.
 - Manter o evento original imutável e restringir histórico/detalhes ao proprietário.
 - Aplicar limite de 10 tentativas por minuto/usuário por padrão, timeout de conexão de 3 s e timeout da chamada de 10 s.
@@ -411,6 +413,7 @@ A ingestão é pública no sentido de não exigir login do remetente. O token é
 
 | Método | Rota | Objetivo | Status |
 |---|---|---|---|
+| GET | `/api/v1/events?page=0&size=25&endpointId=...&httpMethod=POST&from=...&to=...` | Listar eventos globais do usuário, com nome do endpoint, paginação e filtros | Implementado |
 | GET | `/api/v1/endpoints/{id}/events?page=0&size=25&httpMethod=POST&from=...&to=...` | Listar eventos próprios com paginação e filtros opcionais | Implementado |
 | GET | `/api/v1/events/{id}` | Consultar detalhes de evento próprio | Implementado |
 | DELETE | `/api/v1/events/{id}` | Excluir evento próprio e suas tentativas associadas | Implementado |
@@ -614,7 +617,7 @@ A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O F
 
 A migration `V1__create_core_tables.sql` cria as tabelas centrais; `V2__add_auth_security_tables.sql` adiciona as estruturas de autenticação; `V3__prepare_webhook_event_ingestion.sql` prepara a query original e o ciphertext de headers sensíveis; `V4__complete_replay_and_reporting.sql` adiciona truncamento de resposta e índices; e `V5__encrypt_webhook_query_strings.sql` armazena a query original em ciphertext e mantém uma tabela de controle do backfill legado; `V6__increase_replay_destination_url_capacity.sql` altera a URL de tentativa de Replay para MEDIUMTEXT, permitindo persistir com segurança URLs mascaradas; o limite da URL final enviada pelo serviço continua em 8 KiB. Os domínios de usuário, endpoint, ingestão, consulta, Replay e Dashboard estão implementados.
 
-A limpeza de autenticação roda diariamente às 03:17 UTC. A retenção de eventos roda às 04:17 UTC e remove eventos mais antigos que `EVENT_RETENTION_DAYS` (padrão 90), em lotes de até 100.000 eventos por execução; tentativas associadas são removidas pela FK `ON DELETE CASCADE`. Os indicadores `hooktrace.retention.expired.events.pending` (backlog) e `hooktrace.retention.expired.events.deleted` (total removido) são registrados no Micrometer. O Actuator expõe apenas health/info por padrão; habilite `metrics` com `MANAGEMENT_WEB_EXPOSURE=health,info,metrics` somente depois de restringir o endpoint a operadores e definir `MANAGEMENT_METRICS_OPERATOR_ONLY=true`. Defina `EVENT_RETENTION_DAYS=0` para desativar a limpeza. Buckets de rate limit inativos há mais de sete dias também são removidos.
+A limpeza de autenticação roda diariamente às 03:17 UTC. A retenção de eventos roda às 04:17 UTC e remove eventos mais antigos que `EVENT_RETENTION_DAYS` (padrão 90), em lotes de até 100.000 eventos por execução; tentativas associadas são removidas pela FK `ON DELETE CASCADE`. Os indicadores `hooktrace.retention.expired.events.pending` (backlog) e `hooktrace.retention.expired.events.deleted` (total removido) são registrados no Micrometer. O Actuator expõe apenas health/info por padrão; ambos permanecem acessíveis para health checks e informações públicas. Para habilitar métricas, configure `MANAGEMENT_WEB_EXPOSURE=health,info,metrics`, `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD` (entre 32 e 72 bytes UTF-8, limite do BCrypt). A rota `/actuator/metrics` exige HTTP Basic com o usuário de operador dedicado; JWT de usuário comum não autoriza esse acesso. Restrinja também a rota por ingress/rede e TLS. Defina `EVENT_RETENTION_DAYS=0` para desativar a limpeza. Buckets de rate limit inativos há mais de sete dias também são removidos.
 
 ---
 
@@ -644,7 +647,7 @@ HookTrace_Backend/
 │   └── webhook/
 ├── src/main/resources/
 │   ├── application.yaml
-│   └── db/migration/V1..V5
+│   └── db/migration/V1..V7
 ├── src/test/java/com/hooktrace/
 ├── .env.example
 ├── compose.yaml
@@ -707,7 +710,7 @@ Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) pa
 
 ### Etapa 5 — Consulta e inspeção
 
-- [x] Listar eventos por endpoint.
+- [x] Listar eventos globalmente e por endpoint, com filtros, paginação e isolamento por proprietário.
 - [x] Consultar detalhes de um evento.
 - [x] Implementar paginação com tamanho máximo.
 - [x] Garantir isolamento por proprietário nas consultas.
@@ -726,10 +729,10 @@ Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) pa
 
 - [x] Implementar dashboard agregado.
 - [x] Definir e aplicar retenção de eventos e tentativas associadas.
-- [x] Registrar backlog e total removido via Micrometer; exposição no Actuator é opt-in e restrita a operadores.
-- [x] Limitar quantidade de eventos e bytes de payload por usuário.
+- [x] Registrar backlog e total removido via Micrometer; exposição no Actuator é opt-in e exige autenticação Basic dedicada de operador.
+- [x] Limitar quantidade de eventos e bytes de payload por usuário com contadores agregados incrementais; backfill via Flyway e atualização transacional pela aplicação na ingestão, exclusão e retenção, sem triggers ou privilégios administrativos no MySQL.
 - [x] Validar requisitos críticos de configuração quando `APP_ENV=production`.
-- [x] Automatizar atualização de dependências, revisão de dependências adicionadas e geração de SBOM/relatório de cobertura.
+- [x] Automatizar atualização de dependências, geração de SBOM e relatório JaCoCo; `mvn verify` falha abaixo de 80% de cobertura de instruções ou 50% de branches.
 - [ ] Aplicar política de egress, segredos reais, SMTP e demais configurações no provedor de produção.
 - [ ] Implementar atualização em tempo real, se necessário.
 - [ ] Avaliar Redis/RabbitMQ ou Replay assíncrono somente com base em gargalos reais.

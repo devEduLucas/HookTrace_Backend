@@ -158,8 +158,10 @@ public class AuthRateLimiter {
      */
     @Transactional(noRollbackFor = RateLimitExceededException.class)
     public void recordLoginFailure(String normalizedEmail, String ipAddress) {
-        consume("login-account", normalizedEmail, accountMaxFailures, accountWindow, accountBlock);
+        // Always account for the request in the shared IP bucket first. If the
+        // per-account bucket blocks this attempt, the IP counter must still see it.
         consume("login-ip", safeIp(ipAddress), ipMaxFailures, ipWindow, ipBlock);
+        consume("login-account", normalizedEmail, accountMaxFailures, accountWindow, accountBlock);
     }
 
     public void clearLoginAccountFailures(String normalizedEmail) {

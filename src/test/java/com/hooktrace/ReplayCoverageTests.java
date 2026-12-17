@@ -42,6 +42,39 @@ import org.springframework.test.web.servlet.MvcResult;
 @AutoConfigureMockMvc
 class ReplayCoverageTests {
 
+    @Test
+    void shouldPersistReplayHistoryWhenQueryDecryptionFailsDuringPreparation() throws Exception {
+        Account owner = registerAndLogin();
+        Endpoint endpoint = createEndpoint(owner.accessToken());
+        long eventId = captureEvent(endpoint.publicToken());
+
+        // Damaged ciphertext simulates corrupted historical data. No outbound
+        // request may be sent, but an admitted Replay must remain auditable.
+        jdbcTemplate.update(
+                "UPDATE webhook_events SET raw_query_ciphertext = ? WHERE id = ?",
+                new byte[] {1, 2, 3, 4},
+                eventId
+        );
+
+        String response = replay(eventId, owner.accessToken(), "http://127.0.0.1:45678/preparation-failure")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.successful").value(false))
+                .andExpect(jsonPath("$.responseStatus").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.errorCode").value("REPLAY_PREPARATION_FAILED"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long attemptId = ((Number) JsonPath.read(response, "$.id")).longValue();
+
+        mockMvc.perform(get("/api/v1/events/" + eventId + "/replays")
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(attemptId))
+                .andExpect(jsonPath("$.content[0].errorCode").value("REPLAY_PREPARATION_FAILED"));
+    }
+
+
     @Autowired
     private MockMvc mockMvc;
 

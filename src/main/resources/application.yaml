@@ -122,3 +122,7 @@ management:
       probes:
         enabled: true
       show-details: never
+  metrics:
+    operator:
+      username: ${MANAGEMENT_METRICS_OPERATOR_USERNAME:}
+      password: ${MANAGEMENT_METRICS_OPERATOR_PASSWORD:}

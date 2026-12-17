@@ -23,6 +23,23 @@ public class WebhookEventController {
         this.eventService = eventService;
     }
 
+    /**
+     * Global, owner-scoped event history. The optional endpointId narrows the
+     * global feed without changing the endpoint-specific legacy route.
+     */
+    @GetMapping("/api/v1/events")
+    public EventPageResponse listAll(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) Long endpointId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String httpMethod,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to
+    ) {
+        return eventService.listAll(userId(jwt), endpointId, page, size, httpMethod, from, to);
+    }
+
     @GetMapping("/api/v1/endpoints/{endpointId}/events")
     public EventPageResponse list(
             @AuthenticationPrincipal Jwt jwt,

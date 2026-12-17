@@ -7,6 +7,7 @@ import com.hooktrace.common.security.OutboundUrlPolicy;
 import com.hooktrace.security.TokenDigests;
 import com.hooktrace.user.User;
 import com.hooktrace.user.UserRepository;
+import com.hooktrace.webhook.WebhookEventRepository;
 import com.hooktrace.endpoint.EndpointDtos.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -19,6 +20,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class WebhookEndpointService {
     private final WebhookEndpointRepository endpoints;
     private final UserRepository users;
+    private final WebhookEventRepository events;
     private final String ingestBaseUrl;
     private final int maxPerUser;
     private final OutboundUrlPolicy destinationPolicy;
@@ -26,7 +28,8 @@ public class WebhookEndpointService {
     public WebhookEndpointService(WebhookEndpointRepository endpoints, UserRepository users,
             @Value("${app.ingest.base-url}") String ingestBaseUrl,
             @Value("${app.endpoints.max-per-user:50}") int maxPerUser,
-            OutboundUrlPolicy destinationPolicy) {
+            OutboundUrlPolicy destinationPolicy,
+            WebhookEventRepository events) {
         if (maxPerUser < 1) {
             throw new IllegalStateException("ENDPOINTS_MAX_PER_USER deve ser maior que zero.");
         }
@@ -34,6 +37,7 @@ public class WebhookEndpointService {
         this.endpoints = endpoints;
         this.users = users;
         this.destinationPolicy = destinationPolicy;
+        this.events = events;
         this.ingestBaseUrl = ingestBaseUrl.replaceAll("/+$", "");
     }
 
@@ -108,7 +112,21 @@ public class WebhookEndpointService {
 
     @Transactional
     public void delete(Long userId, Long endpointId) {
-        endpoints.delete(getOwnedEndpoint(userId, endpointId));
+        // Serialize endpoint deletion with ingestion for this owner. Delete the
+        // child events explicitly so the application can update the aggregate
+        // before the endpoint row itself is removed.
+        users.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+        WebhookEndpoint endpoint = getOwnedEndpoint(userId, endpointId);
+        WebhookEventRepository.StorageUsage usage =
+                events.findStorageUsageByEndpointAndOwner(endpointId, userId);
+        int deletedEvents = events.deleteAllByEndpointId(endpointId);
+        if (deletedEvents != usage.eventCount()) {
+            throw new IllegalStateException(
+                    "A quantidade de eventos removidos não corresponde ao agregado de armazenamento.");
+        }
+        events.decreaseStorageUsage(userId, usage.eventCount(), usage.payloadBytes());
+        endpoints.delete(endpoint);
     }
 
     private WebhookEndpoint getOwnedEndpoint(Long userId, Long endpointId) {

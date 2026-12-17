@@ -56,6 +56,8 @@ public class WebhookEventStorageService {
             );
         }
 
-        return events.save(event);
+        long eventId = events.save(event);
+        events.increaseStorageUsage(ownerId, 1, incomingPayloadBytes);
+        return eventId;
     }
 }

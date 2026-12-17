@@ -15,6 +15,7 @@ public final class WebhookEventDtos {
     public record EventSummaryResponse(
             long id,
             long endpointId,
+            String endpointName,
             String httpMethod,
             String contentType,
             long contentLength,
@@ -24,6 +25,7 @@ public final class WebhookEventDtos {
             return new EventSummaryResponse(
                     event.id(),
                     event.endpointId(),
+                    event.endpointName(),
                     event.httpMethod(),
                     event.contentType(),
                     event.contentLength(),
