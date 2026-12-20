@@ -73,8 +73,7 @@ public class AuthService {
         String email = normalize(request.email());
         rateLimiter.ensureLoginAllowed(email, clientIp);
 
-        // Read only the id first. Loading the entity before the lock could leave a stale password hash
-        // in the persistence context while a password reset is changing it.
+        // Read only the id first so the account is loaded after its row lock is acquired.
         Optional<User> user = users.findIdByEmail(email)
                 .flatMap(users::findByIdForUpdate)
                 .filter(found -> found.getEmail().equals(email));
