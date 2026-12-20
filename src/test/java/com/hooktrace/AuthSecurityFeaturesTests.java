@@ -210,13 +210,17 @@ class AuthSecurityFeaturesTests {
         mockMvc.perform(post("/api/v1/auth/password/forgot")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""{"email":"%s"}""".formatted(email)))
+                        .content("""
+                                {"email":"%s"}
+                                """.formatted(email)))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(post("/api/v1/auth/password/reset")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""{"token":"opaque-token","newPassword":"new-secure-password"}"""))
+                        .content("""
+                                {"token":"opaque-token","newPassword":"new-secure-password"}
+                                """))
                 .andExpect(status().isNotFound());
     }
 
