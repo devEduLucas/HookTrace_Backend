@@ -1,7 +1,6 @@
 services:
   mysql:
     image: mysql:8.4
-    container_name: hooktrace-mysql
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-hooktrace_db}
@@ -20,6 +19,34 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  backend:
+    image: hooktrace-backend:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      APP_ENV: local
+      DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-hooktrace_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      DB_USERNAME: ${MYSQL_USER:-hooktrace}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-hooktrace_dev_password}
+      JWT_SECRET: "${JWT_SECRET:?Configure JWT_SECRET in the .env file before starting Docker Compose}"
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-PT15M}
+      REFRESH_TOKEN_EXPIRATION: ${REFRESH_TOKEN_EXPIRATION:-PT720H}
+      APP_INGEST_BASE_URL: ${APP_INGEST_BASE_URL:-http://localhost:8080/api/v1/ingest}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      MANAGEMENT_WEB_EXPOSURE: ${MANAGEMENT_WEB_EXPOSURE:-health,info}
+      SERVER_REQUEST_HEADER_FORWARDED_STRATEGY: web-server
+      REPLAY_ALLOW_HTTP: ${REPLAY_ALLOW_HTTP:-false}
+      REPLAY_ALLOW_PRIVATE_ADDRESSES: ${REPLAY_ALLOW_PRIVATE_ADDRESSES:-false}
+      EVENT_RETENTION_DAYS: ${EVENT_RETENTION_DAYS:-90}
+    ports:
+      - "127.0.0.1:8080:8080"
 
 volumes:
   hooktrace_mysql_data:
