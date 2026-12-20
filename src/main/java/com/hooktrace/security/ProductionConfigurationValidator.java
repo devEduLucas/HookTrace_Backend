@@ -44,12 +44,7 @@ public class ProductionConfigurationValidator {
         String databaseUrl = required("DB_URL", errors);
         String databaseUsername = required("DB_USERNAME", errors);
         String databasePassword = required("DB_PASSWORD", errors);
-        String mailHost = required("MAIL_HOST", errors);
-        String mailUsername = required("MAIL_USERNAME", errors);
-        String mailPassword = required("MAIL_PASSWORD", errors);
-        String mailFrom = required("MAIL_FROM", errors);
         String publicIngestUrl = required("APP_INGEST_BASE_URL", errors);
-        String resetUrl = required("PASSWORD_RESET_URL", errors);
         String corsOrigins = required("CORS_ALLOWED_ORIGINS", errors);
 
         validateDatabaseUrl(databaseUrl, errors);
@@ -66,19 +61,7 @@ public class ProductionConfigurationValidator {
             errors.add("DB_PASSWORD não pode usar a credencial de desenvolvimento.");
         }
 
-        if (!Boolean.parseBoolean(environment.getProperty("MAIL_ENABLED", "false"))) {
-            errors.add("MAIL_ENABLED deve ser true para permitir recuperação de senha.");
-        }
-        if (isLoopbackHost(mailHost)) {
-            errors.add("MAIL_HOST deve apontar para um servidor SMTP de produção.");
-        }
-        validatePort("MAIL_PORT", errors);
-        validateEmailLike("MAIL_FROM", mailFrom, errors);
-        requireTrue("MAIL_SMTP_AUTH", errors);
-        requireTrue("MAIL_SMTP_STARTTLS", errors);
-        requireTrue("MAIL_SMTP_STARTTLS_REQUIRED", errors);
         requireHttps("APP_INGEST_BASE_URL", publicIngestUrl, errors);
-        requireHttps("PASSWORD_RESET_URL", resetUrl, errors);
         validateCorsOrigins(corsOrigins, errors);
 
         if (Boolean.parseBoolean(environment.getProperty("REPLAY_ALLOW_HTTP", "false"))) {
@@ -200,34 +183,6 @@ public class ProductionConfigurationValidator {
     ) {
         if (!firstValue.isBlank() && firstValue.equals(secondValue)) {
             errors.add(firstName + " e " + secondName + " devem ser segredos independentes.");
-        }
-    }
-
-    private void requireTrue(String name, List<String> errors) {
-        if (!Boolean.parseBoolean(environment.getProperty(name, "false"))) {
-            errors.add(name + " deve ser true em produção.");
-        }
-    }
-
-    private void validatePort(String name, List<String> errors) {
-        String port = environment.getProperty(name);
-        if (port == null || port.isBlank()) {
-            errors.add(name + " deve ser configurada.");
-            return;
-        }
-        try {
-            int value = Integer.parseInt(port);
-            if (value < 1 || value > 65535) {
-                errors.add(name + " deve estar entre 1 e 65535.");
-            }
-        } catch (NumberFormatException exception) {
-            errors.add(name + " deve ser numérica.");
-        }
-    }
-
-    private static void validateEmailLike(String name, String value, List<String> errors) {
-        if (value.isBlank() || !value.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-            errors.add(name + " deve conter um endereço de e-mail válido.");
         }
     }
 
