@@ -56,7 +56,6 @@ jobs:
           DB_PASSWORD: hooktrace_dev_password
           JWT_SECRET: ci-only-secret-not-for-production-0123456789
           CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
-          MAIL_ENABLED: "false"
 
       - name: Upload coverage and SBOM reports
         if: always()

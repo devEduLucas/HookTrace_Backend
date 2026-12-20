@@ -28,14 +28,13 @@ O startup com `APP_ENV=production` valida a presença do URL/usuário/senha e ex
 - [ ] Fazer backup seguro das duas chaves de criptografia.
 - [ ] Documentar procedimento de rotação/recriptografia antes de substituir qualquer chave.
 - [ ] Configurar `JWT_EXPIRATION=PT15M` ou outro valor aprovado pelo produto.
-- [ ] Configurar duração de refresh token e tokens de recuperação de acordo com a política de sessão.
+- [ ] Configurar a duração do refresh token de acordo com a política de sessão.
 
 Perder ou trocar uma chave de criptografia sem recriptografar dados históricos impede a descriptografia dos headers/querys já armazenados. A migration V5 faz o backfill de queries antigas no primeiro startup após a migration; faça snapshot/backup do banco antes da primeira implantação que contenha esse backfill.
 
 ## 3. URLs públicas, CORS e proxy reverso
 
 - [ ] Configurar `APP_INGEST_BASE_URL` com a URL HTTPS pública da API e caminho `/api/v1/ingest`.
-- [ ] Configurar `PASSWORD_RESET_URL` com URL HTTPS pública do frontend.
 - [ ] Configurar `CORS_ALLOWED_ORIGINS` com origens HTTPS exatas, sem caminhos e sem curingas.
 - [ ] Configurar `APP_ENV=production`.
 - [ ] Manter `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`.
@@ -43,19 +42,7 @@ Perder ou trocar uma chave de criptografia sem recriptografar dados históricos 
 - [ ] Configurar o proxy de borda para remover `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Proto` e demais `X-Forwarded-*` enviados pelo cliente e escrever os valores confiáveis.
 - [ ] Garantir que a aplicação não esteja exposta diretamente a tráfego não confiável quando depender do proxy para determinar IP/HTTPS.
 
-## 4. SMTP e recuperação de senha
-
-- [ ] Configurar `MAIL_ENABLED=true`.
-- [ ] Configurar `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` e `MAIL_FROM`.
-- [ ] Manter `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true` e `MAIL_SMTP_STARTTLS_REQUIRED=true`.
-- [ ] Configurar `MAIL_SMTP_CONNECTION_TIMEOUT`, `MAIL_SMTP_TIMEOUT` e `MAIL_SMTP_WRITE_TIMEOUT`.
-- [ ] Confirmar que o provedor permite saída SMTP/STARTTLS e que as credenciais têm permissão de envio.
-- [ ] Executar um teste de recuperação real com uma conta de teste e verificar entrega, URL, fragmento `#token=` e expiração.
-- [ ] Confirmar domínio remetente, SPF, DKIM e DMARC conforme o provedor de e-mail.
-
-O startup valida presença e opções TLS, mas não envia e-mail de teste. A confirmação de conectividade e entrega deve ser feita durante o rollout.
-
-## 5. Proteção de Replay e egress de rede
+## 4. Proteção de Replay e egress de rede
 
 - [ ] Manter `REPLAY_ALLOW_HTTP=false`.
 - [ ] Manter `REPLAY_ALLOW_PRIVATE_ADDRESSES=false`.
@@ -68,29 +55,29 @@ O startup valida presença e opções TLS, mas não envia e-mail de teste. A con
 
 O cliente de Replay fixa na conexão os IPs aprovados durante a validação, mantendo o hostname original para SNI e validação do certificado. A política de egress continua necessária como segunda camada.
 
-## 6. Limites, retenção e observabilidade
+## 5. Limites, retenção e observabilidade
 
 - [ ] Definir `INGESTION_MAX_BODY_BYTES` (padrão 1 MiB).
 - [ ] Definir `EVENT_STORAGE_MAX_EVENTS_PER_USER` (padrão 100.000).
 - [ ] Definir `EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER` (padrão 1 GiB).
 - [ ] Definir `EVENT_RETENTION_DAYS` (padrão 90; valor 0 desativa retenção).
-- [ ] Rever `REGISTER_IP_MAX_REQUESTS`, `LOGIN_*`, `PASSWORD_RESET_*`, `INGESTION_RATE_LIMIT_*` e `REPLAY_RATE_LIMIT_*` para a carga esperada.
+- [ ] Rever `REGISTER_IP_MAX_REQUESTS`, `LOGIN_*`, `INGESTION_RATE_LIMIT_*` e `REPLAY_RATE_LIMIT_*` para a carga esperada.
 - [ ] Manter Actuator com health/info apenas por padrão. Para expor métricas, configurar `MANAGEMENT_WEB_EXPOSURE=health,info,metrics`, `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD` (entre 32 e 72 bytes UTF-8, exclusivo para operador e compatível com o limite do BCrypt).
 - [ ] Restringir `/actuator/metrics` por ingress/rede, permitir somente TLS e guardar a senha do operador em secret manager. A autenticação é HTTP Basic dedicada; JWT de usuário da aplicação não autoriza métricas. Os demais endpoints Actuator permanecem bloqueados, inclusive com wildcard.
-- [ ] Criar alertas para backlog de retenção crescente, falha de limpeza, falhas 5xx, excesso de 429/507, saúde do banco e falha de e-mail.
+- [ ] Criar alertas para backlog de retenção crescente, falha de limpeza, falhas 5xx, excesso de 429/507, saúde do banco.
 - [ ] Verificar que a limpeza diária às 03:17 UTC (autenticação) e 04:17 UTC (eventos) está ocorrendo.
 - [ ] Confirmar que as tentativas de Replay são apagadas em cascata com o evento.
 
 As métricas específicas de retenção são `hooktrace.retention.expired.events.pending` e `hooktrace.retention.expired.events.deleted`. O limite de bytes mede o payload bruto acumulado por usuário; não inclui headers, índices ou overhead do banco.
 
-## 7. Deploy e validação final
+## 6. Deploy e validação final
 
 - [ ] Revisar e integrar a PR da branch `fix/close-backend-audit-gaps` somente depois de todos os checks ficarem verdes.
 - [ ] Após o merge autorizado, executar `./mvnw --batch-mode --no-transfer-progress clean verify` na `main`, com MySQL 8.4, e confirmar o resultado combinado.
-- [ ] Confirmar que Flyway aplicou V1–V7 e que o backfill de query legada concluiu.
+- [ ] Confirmar que Flyway aplicou V1–V8, que a tabela legada foi removida e que o backfill de query legada concluiu.
 - [ ] Confirmar `/actuator/health` saudável.
 - [ ] Verificar os artefatos de cobertura JaCoCo e SBOM CycloneDX produzidos pelo pipeline.
-- [ ] Fazer smoke test de registro/login, criação de endpoint, ingestão, histórico global e por endpoint, filtros, inspeção, Replay (incluindo erro de preparação), Dashboard e recuperação de senha.
+- [ ] Fazer smoke test de registro/login, criação de endpoint, ingestão, histórico global e por endpoint, filtros, inspeção, Replay (incluindo erro de preparação), Dashboard.
 - [ ] Confirmar que `/actuator/metrics` rejeita acesso anônimo e JWT comum e aceita somente o operador Basic dedicado; confirmar que outros endpoints Actuator permanecem bloqueados.
 - [ ] Executar uma ingestão maior que o limite e confirmar 413; exceder quota de armazenamento e confirmar 507; exceder rate limit e confirmar 429/Retry-After.
 - [ ] Confirmar políticas de backup, restauração, retenção, alertas e acesso operacional.

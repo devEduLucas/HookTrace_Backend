@@ -16,18 +16,16 @@ class ProductionConfigurationValidatorTests {
     }
 
     @Test
-    void shouldRejectMissingOrReusedEncryptionKeysAndDisabledMail() {
+    void shouldRejectMissingOrReusedEncryptionKeys() {
         MockEnvironment environment = validEnvironment()
                 .withProperty("INGESTION_QUERY_ENCRYPTION_KEY", "")
-                .withProperty("INGESTION_ENCRYPTION_KEY", "production-jwt-secret-independent-key-000000000")
-                .withProperty("MAIL_ENABLED", "false");
+                .withProperty("INGESTION_ENCRYPTION_KEY", "production-jwt-secret-independent-key-000000000");
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
                 () -> validator(environment).validateProductionConfiguration()
         );
         assertTrue(exception.getMessage().contains("INGESTION_QUERY_ENCRYPTION_KEY"));
-        assertTrue(exception.getMessage().contains("MAIL_ENABLED"));
         assertTrue(!exception.getMessage().contains("production-jwt-secret-independent-key"));
     }
 
@@ -146,17 +144,7 @@ class ProductionConfigurationValidatorTests {
                 .withProperty("INGESTION_ENCRYPTION_KEY", "production-header-encryption-key-000000000000")
                 .withProperty("INGESTION_QUERY_ENCRYPTION_KEY", "production-query-encryption-key-000000000000")
                 .withProperty("DB_PASSWORD", "production-database-password")
-                .withProperty("MAIL_ENABLED", "true")
-                .withProperty("MAIL_HOST", "smtp.example.com")
-                .withProperty("MAIL_PORT", "587")
-                .withProperty("MAIL_USERNAME", "mailer")
-                .withProperty("MAIL_PASSWORD", "production-mail-password")
-                .withProperty("MAIL_FROM", "no-reply@example.com")
-                .withProperty("MAIL_SMTP_AUTH", "true")
-                .withProperty("MAIL_SMTP_STARTTLS", "true")
-                .withProperty("MAIL_SMTP_STARTTLS_REQUIRED", "true")
                 .withProperty("APP_INGEST_BASE_URL", "https://api.example.com/api/v1/ingest")
-                .withProperty("PASSWORD_RESET_URL", "https://app.example.com/reset-password")
                 .withProperty("CORS_ALLOWED_ORIGINS", "https://app.example.com,https://admin.example.com")
                 .withProperty("REPLAY_ALLOW_HTTP", "false")
                 .withProperty("REPLAY_ALLOW_PRIVATE_ADDRESSES", "false")

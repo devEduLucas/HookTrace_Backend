@@ -22,8 +22,7 @@ class FlywayMigrationTests {
             "webhook_user_storage_usage",
             "replay_attempts",
             "auth_rate_limits",
-            "refresh_tokens",
-            "password_reset_tokens"
+            "refresh_tokens"
     );
 
     @Autowired
@@ -46,6 +45,20 @@ class FlywayMigrationTests {
         );
     }
 
+
+    @Test
+    void shouldRemoveLegacyPasswordResetTokenTable() {
+        Integer tableCount = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                  FROM information_schema.tables
+                 WHERE table_schema = DATABASE()
+                   AND table_name = 'password_reset_tokens'
+                """,
+                Integer.class
+        );
+        assertEquals(0, tableCount);
+    }
 
     @Test
     void shouldCreateIndexedPerUserStorageUsageAggregate() {

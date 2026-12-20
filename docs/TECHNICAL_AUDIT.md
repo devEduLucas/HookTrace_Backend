@@ -72,7 +72,7 @@ Esses pisos foram definidos abaixo dos resultados observados na base integrada (
 
 A API documentada cobre:
 
-- Autenticação, refresh token rotativo, logout e recuperação de senha.
+- Cadastro, login, refresh token rotativo e logout.
 - Criação, listagem, atualização, desativação, exclusão e rotação de token de endpoints.
 - Ingestão pública de webhooks, com preservação do payload bruto.
 - Histórico global e por endpoint, detalhe e exclusão de eventos.
@@ -85,18 +85,18 @@ O contrato completo de rotas, parâmetros, corpos e respostas está em [API.md](
 
 ## 4. Situação dos testes e limites de validação
 
-A base `main` executou 87 testes JUnit na CI, usando MySQL 8.4 real como serviço de teste. As 26 classes de teste cobrem autenticação, autorização, migrações, rate limits concorrentes, ingestão, criptografia, quotas, retenção, Dashboard, Replay, DNS/SSRF e configuração de produção.
+A execução anterior da `main` passou 87 testes JUnit na CI, usando MySQL 8.4 como serviço de teste. Este PR remove os testes dedicados ao reset de senha e adiciona regressões para as rotas desativadas e para a migration que elimina a tabela legada; o resultado e a contagem atualizados devem ser conferidos na CI desta branch.
 
 Esta branch acrescenta casos de regressão para o histórico global, controle de operador do Actuator, contabilização do bucket compartilhado de IP e registro de falhas de preparação do Replay. O total final e o resultado devem ser lidos na execução de CI desta branch, não inferidos por contagem estática.
 
-O conjunto atual é majoritariamente composto por testes unitários e de integração com Spring/MockMvc e MySQL. Ele **não equivale** a uma suíte completa de E2E em navegador, teste de carga/stress, teste externo de penetração ou validação de entrega SMTP em provedor real. Antes de produção, executar smoke tests no ambiente implantado e validar SMTP, TLS, proxy e políticas de rede.
+O conjunto atual é majoritariamente composto por testes unitários e de integração com Spring/MockMvc e MySQL. Ele **não equivale** a uma suíte completa de E2E em navegador, teste de carga/stress ou teste externo de penetração. Antes de produção, executar smoke tests no ambiente implantado e validar TLS, proxy e políticas de rede.
 
 ## 5. Pontos conscientemente mantidos e riscos residuais
 
 - **Replay síncrono:** permanece adequado ao MVP atual, com limite de frequência e timeouts. Torná-lo assíncrono exige novo contrato e processamento persistente; não é requisito para a primeira interface.
 - **Armazenamento de quotas:** corrigido nesta branch com a migration V7, que cria `webhook_user_storage_usage` e faz backfill dos eventos existentes. Não são criados triggers e não é necessário conceder `SUPER` ou alterar `log_bin_trust_function_creators`. A aplicação consulta o agregado pela PK do usuário; ingestão, exclusão de evento, exclusão de endpoint e retenção atualizam o contador na mesma transação. Todos esses fluxos bloqueiam primeiro a linha do proprietário; a retenção processa lotes, bloqueia proprietários em ordem crescente e relê as linhas expiradas com `FOR UPDATE`. A CI testa a reconstrução do agregado a partir de eventos legados e a liberação de quota nos caminhos de exclusão e retenção. Em uma implantação com tráfego ativo, drenar/pausar a ingestão e atualizar todas as instâncias antigas antes de aplicar V7 e liberar tráfego com o novo código, para evitar gravações sem atualização do agregado. Executar teste de carga antes de elevar o limite padrão de 100.000 eventos por usuário.
 - **Contrato OpenAPI:** `docs/API.md` continua como contrato versionado. Ainda não há geração OpenAPI/Swagger automatizada.
-- **Integrações externas:** SMTP real, conectividade da CA TLS do MySQL, firewall/egress e confiança do proxy não podem ser validados somente pelos testes locais de CI.
+- **Integrações externas:** conectividade da CA TLS do MySQL, firewall/egress e confiança do proxy não podem ser validados somente pelos testes locais de CI.
 
 ## 6. Tarefas operacionais antes da produção
 
@@ -104,10 +104,9 @@ Ainda exigem configuração e validação no provedor de hospedagem:
 
 1. Gerar e guardar `JWT_SECRET`, `INGESTION_ENCRYPTION_KEY` e `INGESTION_QUERY_ENCRYPTION_KEY` como segredos independentes, estáveis e com pelo menos 32 bytes.
 2. Configurar MySQL com TLS `VERIFY_IDENTITY`, CA correta, conectividade privada, backup e teste real de restauração.
-3. Configurar SMTP com autenticação e STARTTLS obrigatório; testar entrega de recuperação de senha e domínio remetente.
-4. Configurar URLs HTTPS, CORS e proxy reverso confiável; garantir que o proxy sobrescreva headers encaminhados recebidos do cliente.
-5. Aplicar política de egress que bloqueie redes internas, loopback, link-local e endpoints de metadados para o Replay.
-6. Manter métricas não expostas por padrão. Se necessárias, configurar operador Basic, TLS e restrição de rede/ingress.
-7. Criar alertas para saúde do banco, falhas 5xx, limites 429/507, backlog de retenção e falhas de e-mail.
+3. Configurar URLs HTTPS, CORS e proxy reverso confiável; garantir que o proxy sobrescreva headers encaminhados recebidos do cliente.
+4. Aplicar política de egress que bloqueie redes internas, loopback, link-local e endpoints de metadados para o Replay.
+5. Manter métricas não expostas por padrão. Se necessárias, configurar operador Basic, TLS e restrição de rede/ingress.
+6. Criar alertas para saúde do banco, falhas 5xx, limites 429/507 e backlog de retenção.
 
 Consulte [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) para o checklist detalhado. A conclusão da PR e o sucesso da CI tornam o código pronto para integração com o frontend no escopo descrito; não substituem essas verificações operacionais de produção.

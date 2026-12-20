@@ -204,25 +204,19 @@ class HardeningTests {
     }
 
     @Test
-    void shouldRemoveExpiredAuthenticationDataAndOldRateLimitBuckets() throws Exception {
+    void shouldRemoveExpiredRefreshTokensAndOldRateLimitBuckets() throws Exception {
         String userEmail = email();
         register(userEmail, uniqueIp()).andExpect(status().isCreated());
         Long userId = jdbcTemplate.queryForObject(
                 "SELECT id FROM users WHERE email = ?", Long.class, userEmail);
 
         String expiredRefreshHash = randomHash();
-        String expiredResetHash = randomHash();
         String staleBucketHash = randomHash();
 
         jdbcTemplate.update("""
                 INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at)
                 VALUES (?, ?, ?, TIMESTAMPADD(HOUR, -1, UTC_TIMESTAMP(6)))
                 """, userId, expiredRefreshHash, UUID.randomUUID().toString());
-
-        jdbcTemplate.update("""
-                INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-                VALUES (?, ?, TIMESTAMPADD(HOUR, -1, UTC_TIMESTAMP(6)))
-                """, userId, expiredResetHash);
 
         jdbcTemplate.update("""
                 INSERT INTO auth_rate_limits (
@@ -237,9 +231,6 @@ class HardeningTests {
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM refresh_tokens WHERE token_hash = ?",
                 Integer.class, expiredRefreshHash));
-        assertEquals(0, jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM password_reset_tokens WHERE token_hash = ?",
-                Integer.class, expiredResetHash));
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM auth_rate_limits WHERE bucket_hash = ?",
                 Integer.class, staleBucketHash));
