@@ -552,7 +552,11 @@ Windows PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
-$secret = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 48
+$rng.GetBytes($bytes)
+$rng.Dispose()
+$secret = [Convert]::ToBase64String($bytes)
 $lines = Get-Content .env | ForEach-Object {
   if ($_ -match '^JWT_SECRET=') { "JWT_SECRET=$secret" } else { $_ }
 }
@@ -566,7 +570,10 @@ Linux/macOS/Git Bash:
 
 ```bash
 cp .env.example .env
-sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" .env
+JWT_SECRET="$(openssl rand -base64 48)"
+export JWT_SECRET
+sed -i.bak "s|^JWT_SECRET=.*|JWT_SECRET=$JWT_SECRET|" .env
+rm -f .env.bak
 docker compose config
 docker compose up --build -d
 docker compose ps
