@@ -11,7 +11,7 @@
 
 O **HookTrace Backend** é a API responsável por receber requisições HTTP enviadas por serviços externos, registrar os eventos, disponibilizar os dados para inspeção e permitir que desenvolvedores reproduzam requisições (Replay) contra seus próprios serviços.
 
-> **Status atual:** o backend inclui autenticação e recuperação de senha, gerenciamento de endpoints, ingestão, histórico global e por endpoint, inspeção de eventos, Replay manual com histórico, Dashboard, filtros, quotas incrementais transacionais, rate limits e retenção. O access JWT expira em 15 minutos por padrão. Métricas do Actuator, quando habilitadas, exigem credenciais Basic dedicadas de operador. O Replay é síncrono; filas, retentativas automáticas e atualização em tempo real continuam fora do escopo atual.
+> **Status atual:** o backend inclui autenticação (cadastro, login, refresh rotativo e logout), gerenciamento de endpoints, ingestão, histórico global e por endpoint, inspeção de eventos, Replay manual com histórico, Dashboard, filtros, quotas incrementais transacionais, rate limits e retenção. O access JWT expira em 15 minutos por padrão. Métricas do Actuator, quando habilitadas, exigem credenciais Basic dedicadas de operador. O Replay é síncrono; filas, retentativas automáticas e atualização em tempo real continuam fora do escopo atual.
 
 ---
 
@@ -71,10 +71,10 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 - E-mails normalizados para minúsculas e espaços externos removidos.
 - E-mail único, com resposta HTTP 409 quando já cadastrado.
 - Senhas armazenadas com BCrypt; mínimo de 8 caracteres e limite de 72 bytes UTF-8.
-- JWT assinado com HS256 e expiração configurável por `JWT_EXPIRATION` (padrão `PT15M`). O access token não é revogado imediatamente no logout ou na redefinição de senha; ele continua válido até expirar, por isso o padrão de 15 minutos reduz essa janela, mas não a elimina.
+- JWT assinado com HS256 e expiração configurável por `JWT_EXPIRATION` (padrão `PT15M`). O access token não é revogado imediatamente no logout; ele continua válido até expirar. O padrão de 15 minutos reduz essa janela, mas não a elimina.
 - Refresh tokens opacos, aleatórios, armazenados somente como SHA-256 e com expiração configurável.
 - Reutilização de token de refresh já rotacionado revoga toda a família de sessão.
-- Cadastro, login, refresh, recuperação e health são públicos; demais rotas de API exigem JWT.
+- Cadastro, login, refresh e health são públicos; demais rotas de API exigem JWT.
 - A resposta de usuário não expõe hash de senha ou tokens persistidos.
 
 ### 3.2. Proteções de autenticação
@@ -84,21 +84,8 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 - Os contadores de falha por conta e IP usam operações atômicas no MySQL; requisições concorrentes distribuídas entre contas diferentes não ultrapassam o limite compartilhado do IP.
 - O rate limiter persiste contadores no MySQL e guarda HMAC dos identificadores, sem e-mail/IP em claro.
 - Falhas de login para e-mail inexistente e senha incorreta retornam a mesma resposta.
-- Solicitação de recuperação retorna a mesma mensagem para contas existentes e inexistentes.
-- O endpoint de recuperação possui limites próprios por conta e IP.
-- Tokens de recuperação são aleatórios, armazenados por hash SHA-256, expiram e só podem ser usados uma vez.
-- Após redefinir senha, todos os refresh tokens do usuário são revogados.
 
-### 3.3. Recuperação de senha
-
-- Solicitação por `POST /api/v1/auth/password/forgot` (HTTP 202).
-- Redefinição por `POST /api/v1/auth/password/reset` (HTTP 204).
-- O envio é feito por SMTP quando `MAIL_ENABLED=true`.
-- O link utiliza um fragmento `#token=...` para não enviar o token ao servidor do front-end em requisições HTTP.
-- O front-end deve ler o token no fragmento da URL e enviá-lo no corpo da requisição de reset.
-- Em desenvolvimento, o envio fica desativado até configurar SMTP.
-
-### 3.4. Endpoints de captura
+### 3.3. Endpoints de captura
 
 - Criar, listar, consultar, ativar, desativar e excluir endpoints (implementado).
 - Gerar tokens públicos únicos e imprevisíveis; somente o hash SHA-256 é persistido.
@@ -107,7 +94,7 @@ Os itens desta seção descrevem o comportamento esperado. O roadmap indica o qu
 - Cada usuário pode manter até 50 endpoints ativos ou inativos (configurável); ao exceder o limite, a API retorna HTTP 409.
 - A URL de captura pode ser rotacionada por `POST /api/v1/endpoints/{id}/rotate-token`. A nova URL é retornada uma única vez, o token anterior deixa de funcionar e os eventos já capturados são mantidos.
 
-### 3.5. Eventos recebidos
+### 3.4. Eventos recebidos
 
 A rota pública aceita métodos HTTP em `/api/v1/ingest/{publicToken}`. Ela não exige JWT porque é chamada diretamente pelos serviços externos.
 
@@ -127,7 +114,7 @@ O limite de abuso padrão é de 120 requisições por minuto para cada endpoint 
 
 Os parsers globais de multipart e de formulários PUT/PATCH/DELETE ficam desativados para que não consumam o corpo antes da ingestão. A rota de captura armazena o corpo bruto em bytes, inclusive quando o `Content-Type` é formulário ou multipart; ela não interpreta esses formatos. Os endpoints próprios do HookTrace continuam usando contratos JSON.
 
-### 3.6. Inspeção e consulta
+### 3.5. Inspeção e consulta
 
 - Listar todos os eventos dos endpoints do usuário por `GET /api/v1/events`; filtrar opcionalmente por endpoint.
 - Manter a listagem compatível e restrita por endpoint em `GET /api/v1/endpoints/{id}/events`.
@@ -140,7 +127,7 @@ Os parsers globais de multipart e de formulários PUT/PATCH/DELETE ficam desativ
 
 A listagem aceita filtros opcionais por método HTTP (`httpMethod`) e período (`from` e `to`, instantes ISO-8601 em UTC). A apresentação/realce de JSON permanece responsabilidade do frontend.
 
-### 3.7. Replay
+### 3.6. Replay
 
 - Configurar um destino padrão por endpoint ou informar um destino alternativo em uma chamada.
 - Reenviar método, payload, query string original protegida, headers não hop-by-hop e headers sensíveis descriptografados apenas em memória para a chamada. As URLs apresentadas no histórico mascaram parâmetros reconhecidos como credenciais.
@@ -152,11 +139,11 @@ A listagem aceita filtros opcionais por método HTTP (`httpMethod`) e período (
 - Seguir redirects desativados; aceitar HTTPS por padrão; rejeitar destinos locais/privados/reservados. A política de egress da infraestrutura continua necessária como defesa em profundidade.
 - O Replay é síncrono e manual. Não há fila, retentativa automática ou execução em background.
 
-### 3.8. Dashboard
+### 3.7. Dashboard
 
 `GET /api/v1/dashboard` retorna, por período, quantidade de endpoints, eventos, tentativas de Replay, sucessos e falhas; série diária de eventos; até 10 eventos recentes e até 10 tentativas recentes. O padrão é uma janela móvel de sete dias e o máximo aceito é 90 dias.
 
-### 3.9. Evoluções futuras
+### 3.8. Evoluções futuras
 
 - Atualização do painel em tempo real.
 - Processamento assíncrono.
@@ -196,7 +183,6 @@ As versões abaixo foram conferidas no `pom.xml` e no Maven Wrapper deste reposi
 - `spring-boot-starter-flyway`
 - `spring-boot-starter-security`
 - `spring-boot-starter-security-oauth2-resource-server`
-- `spring-boot-starter-mail`
 - `spring-boot-starter-validation`
 - `spring-boot-starter-webmvc`
 - `flyway-mysql`
@@ -374,7 +360,7 @@ Regras de integridade:
 A referência completa com métodos, autenticação, payloads e exemplos de respostas está em [docs/API.md](docs/API.md).
 
 
-As rotas abaixo descrevem os contratos ativos da API. Todas exigem JWT, exceto cadastro, login, refresh, recuperação de senha, health e a rota pública de ingestão.
+As rotas abaixo descrevem os contratos ativos da API. Todas exigem JWT, exceto cadastro, login, refresh, health e a rota pública de ingestão.
 
 ### Autenticação
 
@@ -385,8 +371,6 @@ As rotas abaixo descrevem os contratos ativos da API. Todas exigem JWT, exceto c
 | GET | `/api/v1/auth/me` | Consultar usuário autenticado |
 | POST | `/api/v1/auth/refresh` | Rotacionar refresh token |
 | POST | `/api/v1/auth/logout` | Revogar a família de refresh tokens |
-| POST | `/api/v1/auth/password/forgot` | Solicitar redefinição de senha |
-| POST | `/api/v1/auth/password/reset` | Redefinir senha com token de uso único |
 
 ### Endpoints
 
@@ -485,7 +469,7 @@ Não confie em `X-Forwarded-For` sem controlar o proxy que o encaminha. A estrat
 
 - Senhas são armazenadas com BCrypt, nunca em texto puro.
 - `JWT_SECRET` é obrigatório e deve possuir pelo menos 32 bytes.
-- Refresh e password reset tokens são aleatórios, têm expiração e são armazenados somente como SHA-256.
+- Refresh tokens são aleatórios, têm expiração e são armazenados somente como SHA-256.
 - Refresh tokens são rotacionados; reutilização de token revogado invalida a família.
 - Rate limiting é persistido no MySQL; identificadores são HMACados antes de serem gravados.
 - Falhas de login são limitadas por conta e IP; erros não revelam se o e-mail existe.
@@ -502,20 +486,15 @@ Não confie em `X-Forwarded-For` sem controlar o proxy que o encaminha. A estrat
 - Configure três segredos independentes e estáveis em produção: `JWT_SECRET`, `INGESTION_ENCRYPTION_KEY` e `INGESTION_QUERY_ENCRYPTION_KEY`. Cada chave de criptografia deve possuir pelo menos 32 bytes e backup seguro; trocar uma chave sem recriptografar os registros correspondentes impede a leitura dos dados históricos.
 - Configure `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` para MySQL gerenciado com TLS; não reutilize os valores padrão locais.
 - Configure limites de tamanho de requisição também no proxy de entrada, inclusive para as rotas JSON.
-- O access JWT permanece válido até expirar após logout ou redefinição de senha; a expiração de 15 minutos limita, mas não elimina, essa janela.
+- O access JWT permanece válido até expirar após logout; a expiração de 15 minutos limita, mas não elimina, essa janela.
 
-### CORS e SMTP
+### CORS
 
 - Configure `APP_ENV=production` no ambiente de produção para ativar as validações de startup; em ambiente local, use `APP_ENV=local`.
 - Configure `CORS_ALLOWED_ORIGINS` com origens HTTPS públicas explícitas, separadas por vírgulas e sem caminhos.
 - Curingas são rejeitados; não use `*` em produção nem desenvolvimento.
 - Rotas autenticadas da API permitem credenciais e o header `Authorization`; a rota pública de ingestão usa uma política separada sem credenciais e sem permitir o header `Authorization`.
 - CORS não é mecanismo de autenticação; chamadas server-to-server não dependem dele. Requisições de navegador que enviem `Origin` fora de `CORS_ALLOWED_ORIGINS` recebem HTTP 403; isso é uma política intencional da API.
-- O SMTP fica desativado por padrão (`MAIL_ENABLED=false`) em desenvolvimento. Em produção, a inicialização falha se o SMTP não estiver habilitado/configurado.
-- Para enviar e-mails, configure `MAIL_ENABLED=true`, host, porta, usuário, senha, remetente e `PASSWORD_RESET_URL`.
-- `MAIL_SMTP_STARTTLS=true` e `MAIL_SMTP_STARTTLS_REQUIRED=true` são os padrões. Quando o envio está habilitado, a conexão deve negociar STARTTLS; configure um servidor SMTP compatível. Não desative a exigência em produção.
-- O link de recuperação expira conforme `PASSWORD_RESET_TOKEN_EXPIRATION` (padrão `PT30M`).
-- Em produção, use HTTPS em `PASSWORD_RESET_URL` e SMTP autenticado com TLS.
 
 ---
 
@@ -593,7 +572,7 @@ Git Bash:
 export JWT_SECRET="$(openssl rand -base64 48)"
 ```
 
-`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT15M`. `REFRESH_TOKEN_EXPIRATION` define a validade do refresh token (padrão `PT720H`, 30 dias). `PASSWORD_RESET_TOKEN_EXPIRATION` define a validade do token de redefinição (padrão `PT30M`).
+`JWT_EXPIRATION` é opcional e usa duração ISO-8601; o padrão é `PT15M`. `REFRESH_TOKEN_EXPIRATION` define a validade do refresh token (padrão `PT720H`, 30 dias).
 
 Configure `CORS_ALLOWED_ORIGINS` com origens completas e separadas por vírgulas, por exemplo `https://app.exemplo.com,https://admin.exemplo.com`. O valor não aceita curingas nem caminhos.
 
@@ -605,9 +584,8 @@ Limites adicionais: `REGISTER_IP_MAX_REQUESTS` e `REGISTER_IP_WINDOW` controlam 
 
 Headers sensíveis e query strings originais são protegidos com AES-256-GCM. Configure `INGESTION_ENCRYPTION_KEY` e `INGESTION_QUERY_ENCRYPTION_KEY` independentes, cada uma com pelo menos 32 bytes, e mantenha backups seguros. Em produção, ambas devem ser definidas explicitamente e ser diferentes de `JWT_SECRET` e entre si. Trocar uma chave sem recriptografar os registros correspondentes impede a leitura dos dados históricos.
 
-Os limites de login são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW` e `LOGIN_IP_BLOCK`; os limites de recuperação usam os equivalentes `PASSWORD_RESET_ACCOUNT_*` e `PASSWORD_RESET_IP_*`. As janelas e bloqueios usam duração ISO-8601. O consumo de cadastro e ingestão é serializado no MySQL por bucket HMAC; os horários e a expiração dos bloqueios são calculados com o relógio UTC do banco.
+Os limites de login são configurados por `LOGIN_ACCOUNT_MAX_FAILURES`, `LOGIN_ACCOUNT_WINDOW`, `LOGIN_ACCOUNT_BLOCK`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_IP_WINDOW` e `LOGIN_IP_BLOCK`. As janelas e bloqueios usam duração ISO-8601. O consumo de cadastro e ingestão é serializado no MySQL por bucket HMAC; os horários e a expiração dos bloqueios são calculados com o relógio UTC do banco.
 
-Para ativar e-mail, configure `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`, `MAIL_SMTP_STARTTLS_REQUIRED` e `PASSWORD_RESET_URL`. Em produção, use HTTPS. O link contém o token no fragmento `#token=...`; o front-end lê esse valor e envia-o a `POST /api/v1/auth/password/reset`.
 
 O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Spring Boot iniciado pela IDE.
 
@@ -615,7 +593,7 @@ O `.env` é carregado pelo Docker Compose, não automaticamente pelo processo Sp
 
 A conexão MySQL é configurada por `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O Flyway executa as migrations em `src/main/resources/db/migration`, e o Hibernate está configurado com `ddl-auto: validate`: o schema deve ser criado pelas migrations, não automaticamente pelo Hibernate.
 
-A migration `V1__create_core_tables.sql` cria as tabelas centrais; `V2__add_auth_security_tables.sql` adiciona as estruturas de autenticação; `V3__prepare_webhook_event_ingestion.sql` prepara a query original e o ciphertext de headers sensíveis; `V4__complete_replay_and_reporting.sql` adiciona truncamento de resposta e índices; e `V5__encrypt_webhook_query_strings.sql` armazena a query original em ciphertext e mantém uma tabela de controle do backfill legado; `V6__increase_replay_destination_url_capacity.sql` altera a URL de tentativa de Replay para MEDIUMTEXT, permitindo persistir com segurança URLs mascaradas; o limite da URL final enviada pelo serviço continua em 8 KiB. Os domínios de usuário, endpoint, ingestão, consulta, Replay e Dashboard estão implementados.
+A migration `V1__create_core_tables.sql` cria as tabelas centrais; `V2__add_auth_security_tables.sql` adiciona as estruturas de autenticação; `V3__prepare_webhook_event_ingestion.sql` prepara a query original e o ciphertext de headers sensíveis; `V4__complete_replay_and_reporting.sql` adiciona truncamento de resposta e índices; e `V5__encrypt_webhook_query_strings.sql` armazena a query original em ciphertext e mantém uma tabela de controle do backfill legado; `V6__increase_replay_destination_url_capacity.sql` altera a URL de tentativa de Replay para MEDIUMTEXT, permitindo persistir com segurança URLs mascaradas; o limite da URL final enviada pelo serviço continua em 8 KiB. A migration V8 remove uma tabela legada que não faz mais parte do produto. Os domínios de usuário, endpoint, ingestão, consulta, Replay e Dashboard estão implementados.
 
 A limpeza de autenticação roda diariamente às 03:17 UTC. A retenção de eventos roda às 04:17 UTC e remove eventos mais antigos que `EVENT_RETENTION_DAYS` (padrão 90), em lotes de até 100.000 eventos por execução; tentativas associadas são removidas pela FK `ON DELETE CASCADE`. Os indicadores `hooktrace.retention.expired.events.pending` (backlog) e `hooktrace.retention.expired.events.deleted` (total removido) são registrados no Micrometer. O Actuator expõe apenas health/info por padrão; ambos permanecem acessíveis para health checks e informações públicas. Para habilitar métricas, configure `MANAGEMENT_WEB_EXPOSURE=health,info,metrics`, `MANAGEMENT_METRICS_OPERATOR_USERNAME` e `MANAGEMENT_METRICS_OPERATOR_PASSWORD` (entre 32 e 72 bytes UTF-8, limite do BCrypt). A rota `/actuator/metrics` exige HTTP Basic com o usuário de operador dedicado; JWT de usuário comum não autoriza esse acesso. Restrinja também a rota por ingress/rede e TLS. Defina `EVENT_RETENTION_DAYS=0` para desativar a limpeza. Buckets de rate limit inativos há mais de sete dias também são removidos.
 
@@ -647,7 +625,7 @@ HookTrace_Backend/
 │   └── webhook/
 ├── src/main/resources/
 │   ├── application.yaml
-│   └── db/migration/V1..V7
+│   └── db/migration/V1..V8
 ├── src/test/java/com/hooktrace/
 ├── .env.example
 ├── compose.yaml
@@ -660,7 +638,7 @@ A lista integral de classes de produção e testes pode ser consultada diretamen
 
 ---
 
-Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) para configurar secrets, SMTP, MySQL/TLS, proxy, egress e observabilidade no provedor de hospedagem.
+Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) para configurar segredos, MySQL/TLS, proxy, egress e observabilidade no provedor de hospedagem.
 
 ## 11. Roadmap
 
@@ -683,7 +661,6 @@ Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) pa
 - [x] Limitar tentativas de login por conta e IP.
 - [x] Implementar refresh token rotativo, reutilização e revogação.
 - [x] Configurar CORS por origens explícitas.
-- [x] Implementar solicitação e redefinição de senha com token de uso único.
 - [x] Testar isolamento entre usuários no gerenciamento de endpoints.
 - [x] Testar isolamento entre usuários na consulta de eventos.
 - [x] Limitar solicitações de cadastro por IP.
@@ -733,7 +710,7 @@ Consulte também [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) pa
 - [x] Limitar quantidade de eventos e bytes de payload por usuário com contadores agregados incrementais; backfill via Flyway e atualização transacional pela aplicação na ingestão, exclusão e retenção, sem triggers ou privilégios administrativos no MySQL.
 - [x] Validar requisitos críticos de configuração quando `APP_ENV=production`.
 - [x] Automatizar atualização de dependências, geração de SBOM e relatório JaCoCo; `mvn verify` falha abaixo de 80% de cobertura de instruções ou 50% de branches.
-- [ ] Aplicar política de egress, segredos reais, SMTP e demais configurações no provedor de produção.
+- [ ] Aplicar política de egress, segredos reais e demais configurações no provedor de produção.
 - [ ] Implementar atualização em tempo real, se necessário.
 - [ ] Avaliar Redis/RabbitMQ ou Replay assíncrono somente com base em gargalos reais.
 
