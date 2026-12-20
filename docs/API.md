@@ -33,8 +33,6 @@ Rate limits return **429 Too Many Requests** and include **Retry-After** in seco
 | GET | /auth/me | Bearer | — | 200 — UserResponse |
 | POST | /auth/refresh | Public | {"refreshToken":"..."} | 200 — novo TokenResponse com refresh rotacionado |
 | POST | /auth/logout | Bearer | {"refreshToken":"..."} | 204 — sem corpo |
-| POST | /auth/password/forgot | Public | {"email":"eduardo@example.com"} | 202 — MessageResponse |
-| POST | /auth/password/reset | Public | {"token":"token-recebido-no-link","newPassword":"nova-senha-segura"} | 204 — sem corpo |
 
 UserResponse:
 
@@ -274,14 +272,14 @@ eventsByDay includes zero-count days in the selected period. The API returns up 
 | EVENT_RETENTION_DAYS | 90 | Delete events and their Replay attempts after this many days; 0 disables automatic retention. |
 | EVENT_STORAGE_MAX_EVENTS_PER_USER | 100000 | Maximum number of stored events per user. |
 | EVENT_STORAGE_MAX_PAYLOAD_BYTES_PER_USER | 1073741824 | Maximum cumulative raw payload bytes per user (1 GiB); excludes headers and DB overhead. |
-| APP_ENV | local | Set to production to enable startup validation of required secrets, SMTP, HTTPS, CORS and Replay settings. |
+| APP_ENV | local | Set to production to enable startup validation of required secrets, HTTPS, CORS and Replay settings. |
 | INGESTION_QUERY_ENCRYPTION_KEY | derived locally | Independent stable AES-256-GCM key for original query strings; required explicitly in production. |
 | DB_URL | local MySQL | Production JDBC URL must use MySQL TLS with sslMode=VERIFY_IDENTITY. |
 | MANAGEMENT_WEB_EXPOSURE | health,info | Keep metrics unexposed by default; opt in with health,info,metrics only when operator credentials and ingress restrictions are configured. |
 | MANAGEMENT_METRICS_OPERATOR_USERNAME | empty | Dedicated HTTP Basic username for `/actuator/metrics`; separate from application users. |
 | MANAGEMENT_METRICS_OPERATOR_PASSWORD | empty | Dedicated operator password, between 32 and 72 UTF-8 bytes (BCrypt limit); required in production when metrics or wildcard exposure is enabled. |
 
-Per-user storage usage is maintained through an indexed aggregate counter and adjusted in the same database transaction for ingestion, event deletion, endpoint deletion and retention cleanup. Authentication tokens are cleaned daily at 03:17 UTC. Expired webhook events are cleaned daily at 04:17 UTC in bounded batches. The metrics `hooktrace.retention.expired.events.pending` and `hooktrace.retention.expired.events.deleted` expose cleanup backlog and cumulative deletions. Production must configure separate stable `INGESTION_ENCRYPTION_KEY` and `INGESTION_QUERY_ENCRYPTION_KEY` secrets, each at least 32 bytes and distinct from the JWT secret; key rotation requires re-encrypting the corresponding historical records. Set `APP_ENV=production` to activate startup validation of critical SMTP, secret, HTTPS URL, CORS, Replay and metrics-operator settings. `/actuator/metrics` uses HTTP Basic with the dedicated operator account; a regular application JWT is not accepted. Other Actuator endpoints remain denied (health and info are public) even if wildcard exposure is configured. Protect metrics with TLS and ingress/network restrictions as defense in depth.
+Per-user storage usage is maintained through an indexed aggregate counter and adjusted in the same database transaction for ingestion, event deletion, endpoint deletion and retention cleanup. Authentication tokens are cleaned daily at 03:17 UTC. Expired webhook events are cleaned daily at 04:17 UTC in bounded batches. The metrics `hooktrace.retention.expired.events.pending` and `hooktrace.retention.expired.events.deleted` expose cleanup backlog and cumulative deletions. Production must configure separate stable `INGESTION_ENCRYPTION_KEY` and `INGESTION_QUERY_ENCRYPTION_KEY` secrets, each at least 32 bytes and distinct from the JWT secret; key rotation requires re-encrypting the corresponding historical records. Set `APP_ENV=production` to activate startup validation of critical secrets, HTTPS URL, CORS, Replay and metrics-operator settings. `/actuator/metrics` uses HTTP Basic with the dedicated operator account; a regular application JWT is not accepted. Other Actuator endpoints remain denied (health and info are public) even if wildcard exposure is configured. Protect metrics with TLS and ingress/network restrictions as defense in depth.
 
 ## Integration notes for the frontend
 
