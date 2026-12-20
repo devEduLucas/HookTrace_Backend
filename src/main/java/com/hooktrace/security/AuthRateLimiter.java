@@ -66,18 +66,6 @@ public class AuthRateLimiter {
     private Duration ipWindow;
     @Value("${app.security.login.ip.block:PT15M}")
     private Duration ipBlock;
-    @Value("${app.security.password-reset.account.max-requests:3}")
-    private int resetAccountMaxRequests;
-    @Value("${app.security.password-reset.account.window:PT1H}")
-    private Duration resetAccountWindow;
-    @Value("${app.security.password-reset.account.block:PT1H}")
-    private Duration resetAccountBlock;
-    @Value("${app.security.password-reset.ip.max-requests:10}")
-    private int resetIpMaxRequests;
-    @Value("${app.security.password-reset.ip.window:PT1H}")
-    private Duration resetIpWindow;
-    @Value("${app.security.password-reset.ip.block:PT1H}")
-    private Duration resetIpBlock;
     @Value("${app.security.register.ip.max-requests:20}")
     private int registerIpMaxRequests;
     @Value("${app.security.register.ip.window:PT1H}")
@@ -103,9 +91,6 @@ public class AuthRateLimiter {
     void validateConfiguration() {
         validateLimit("LOGIN_ACCOUNT_MAX_FAILURES", accountMaxFailures, accountWindow, accountBlock);
         validateLimit("LOGIN_IP_MAX_FAILURES", ipMaxFailures, ipWindow, ipBlock);
-        validateLimit("PASSWORD_RESET_ACCOUNT_MAX_REQUESTS",
-                resetAccountMaxRequests, resetAccountWindow, resetAccountBlock);
-        validateLimit("PASSWORD_RESET_IP_MAX_REQUESTS", resetIpMaxRequests, resetIpWindow, resetIpBlock);
         validateLimit("REGISTER_IP_MAX_REQUESTS", registerIpMaxRequests, registerIpWindow, registerIpWindow);
         validateLimit("INGESTION_RATE_LIMIT_MAX_REQUESTS", ingestMaxRequests, ingestWindow, ingestWindow);
         validateLimit("REPLAY_RATE_LIMIT_MAX_REQUESTS", replayMaxRequests, replayWindow, replayWindow);
@@ -169,18 +154,6 @@ public class AuthRateLimiter {
                 "DELETE FROM auth_rate_limits WHERE bucket_hash = ?",
                 bucketHash("login-account", normalizedEmail)
         );
-    }
-
-    public void ensurePasswordResetAllowed(String normalizedEmail, String ipAddress) {
-        ensureAllowed("password-reset-account", normalizedEmail);
-        ensureAllowed("password-reset-ip", safeIp(ipAddress));
-    }
-
-    public void recordPasswordResetRequest(String normalizedEmail, String ipAddress) {
-        consume("password-reset-account", normalizedEmail,
-                resetAccountMaxRequests, resetAccountWindow, resetAccountBlock);
-        consume("password-reset-ip", safeIp(ipAddress),
-                resetIpMaxRequests, resetIpWindow, resetIpBlock);
     }
 
     private void ensureAllowed(String scope, String identifier) {
