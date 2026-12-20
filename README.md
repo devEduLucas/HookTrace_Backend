@@ -542,19 +542,48 @@ Linux/macOS:
 ./mvnw test
 ```
 
-### Iniciar o MySQL localmente
+### Executar a API e o MySQL com Docker Compose
 
-O repositório inclui `compose.yaml` para executar o MySQL 8.4 em container. No Windows PowerShell:
+O repositório inclui uma imagem multi-stage para o backend e um `compose.yaml` que inicia a API junto com o MySQL 8.4. O banco usa um volume nomeado, então os dados continuam disponíveis após recriar os containers.
+
+**Pré-requisitos:** Docker Desktop (Windows/macOS) ou Docker Engine (Linux), com Docker Compose v2.
+
+Windows PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
-docker compose up -d mysql
+$secret = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+$lines = Get-Content .env | ForEach-Object {
+  if ($_ -match '^JWT_SECRET=') { "JWT_SECRET=$secret" } else { $_ }
+}
+Set-Content -Path .env -Value $lines -Encoding utf8
+docker compose config
+docker compose up --build -d
 docker compose ps
 ```
 
-No Linux/macOS, use `cp .env.example .env` antes de executar os comandos do Docker Compose.
+Linux/macOS/Git Bash:
 
-Os valores padrão de desenvolvimento do `application.yaml` correspondem aos valores do `.env.example`. Caso altere usuário, senha, porta ou URL, configure também `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` nas variáveis de ambiente da execução do IntelliJ IDEA. O arquivo `.env` é lido pelo Docker Compose; o Spring Boot não o carrega automaticamente.
+```bash
+cp .env.example .env
+sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" .env
+docker compose config
+docker compose up --build -d
+docker compose ps
+```
+
+A API fica disponível em `http://localhost:8080`; o health check pode ser consultado em `http://localhost:8080/actuator/health`. O MySQL fica disponível apenas em loopback na porta 3306. As migrations do Flyway são executadas automaticamente quando a API inicia.
+
+Comandos úteis:
+
+```bash
+docker compose logs -f backend
+docker compose down
+```
+
+`docker compose down` preserva o volume do banco. Para apagar também todos os dados locais do MySQL, use `docker compose down -v` — essa operação é destrutiva.
+
+O arquivo `.env` é lido pelo Docker Compose e não deve ser versionado. O `DB_URL` do arquivo de exemplo aponta para `localhost` para execução direta pela IDE; dentro do container, o Compose o substitui pelo hostname interno `mysql`. Para rodar somente o banco e iniciar o Spring Boot pela IDE, configure as variáveis `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET` na execução da aplicação.
 
 ### Configurar o segredo JWT localmente
 
@@ -627,7 +656,9 @@ HookTrace_Backend/
 │   ├── application.yaml
 │   └── db/migration/V1..V8
 ├── src/test/java/com/hooktrace/
+├── .dockerignore
 ├── .env.example
+├── Dockerfile
 ├── compose.yaml
 ├── mvnw
 ├── mvnw.cmd
